@@ -1,0 +1,35 @@
+# flowsim — plan
+
+Phase index. States: `pendiente` (not started), `en curso` (in progress),
+`completa` (done and green), `bloqueada` (blocked; reason in phase file).
+
+| # | Phase | State | File |
+|---|-------|-------|------|
+| 0 | Bases: Vite + TS, WebGPU setup, CPU reference module, CI, deploy proposal | en curso | [plan/00-bases.md](plan/00-bases.md) |
+| 1 | Solver: FV 2D shallow water, HLLC, hydrostatic reconstruction, wet/dry, Manning, CFL, rain, BCs (CPU + GPU) | pendiente | [plan/01-solver.md](plan/01-solver.md) |
+| 2 | Verification gate: analytic cases + mass conservation, report and page | pendiente | [plan/02-verification.md](plan/02-verification.md) |
+| 3 | Terrain and scenario: GeoTIFF / GLO-30, catchment clip, Manning map, hyetograph | pendiente (requires phase 2) | [plan/03-terrain-scenario.md](plan/03-terrain-scenario.md) |
+| 4 | Viewer: animated depth/velocity, max envelope, time series, cross-sections | pendiente | [plan/04-viewer.md](plan/04-viewer.md) |
+| 5 | Integration contract: npm core package + JSON scenario/result for clima-ideas | pendiente (requires phase 2) | [plan/05-integration.md](plan/05-integration.md) |
+
+## Decisions (2026-11-23)
+
+- Clear-water flash flood first. Debris flow / non-Newtonian rheology later
+  (not scheduled).
+- Compute in the browser with WebGPU compute shaders; a CPU TypeScript
+  reference solver is kept for checking and as a fallback.
+- Separate repository now; integration into clima-ideas later, and only
+  after phase 2 passes.
+- Licence: Apache-2.0 (user decision, 2026-11-23).
+
+## Context
+
+- clima-ideas phase F4.4a found **no Neuquén event with a mapped flood
+  extent**. The April 2014 storm in the city of Neuquén is documented only
+  in press reports. Therefore site results stay **"sin verificar"**, and the
+  viewer shows the fixed notice
+  *"Modelo verificado con casos de referencia; sin verificar para sitios
+  reales"* until an observed event with mapped extent exists.
+- ANUGA (Apache-2.0, per user brief; licence text to be confirmed when
+  used) is a possible independent cross-check reference for phase 2.
+- Not a clone of HEC-RAS: no HEC-RAS name, file formats or UI.
