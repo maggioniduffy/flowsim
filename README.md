@@ -32,18 +32,22 @@ npm run dev        # http://localhost:5173
 npm run lint
 npm run typecheck
 npm test           # unit tests (vitest)
-npm run e2e        # browser tests (Playwright, Chromium)
+npx playwright install chromium  # once; on Linux CI use --with-deps chromium
+npm run e2e -- --trace off  # browser tests (Playwright, Chromium)
 npm run build      # static build in dist/
 ```
 
-If the browser has no WebGPU adapter, the app says so and uses the CPU
-reference solver (slower).
+The browser test logs whether WebGPU passed the smoke kernel or the CPU
+fallback was selected. If WebGPU is unavailable, the app explains that the
+CPU reference solver is slower. Phase 0 does not yet implement a hydraulic
+solver.
 
 ## Deploy (proposal)
 
 Static assets on Cloudflare Workers, as in clima-ideas:
 `wrangler.jsonc` serves `dist/` with no Worker script. Deploy is manual
-(`npx wrangler deploy`) until an account and project name are agreed.
+(`npx wrangler deploy`) after building and agreeing on an account and project
+name. The name in the configuration is a proposal; deployment is not automatic.
 
 ## Licence
 
