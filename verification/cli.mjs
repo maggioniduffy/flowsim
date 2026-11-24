@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { createServer } from "vite";
@@ -14,6 +14,8 @@ const help = `Usage: npm run verify -- [options]
   --software-gpu           Run the WebGPU backend through Chromium SwiftShader
   --chromium PATH          Use a custom Chromium executable for GPU runs
   --ci                     Check the complete fast CPU regression suite
+  --merge PATH             Merge existing JSON reports instead of running cases
+                           (repeatable; cannot be combined with run options)
   --help                   Show this help
 
 Cases: lake, ritter, stoker, thacker, rain`;
@@ -29,6 +31,7 @@ function getOptions() {
       "software-gpu": { type: "boolean" },
       chromium: { type: "string" },
       ci: { type: "boolean" },
+      merge: { type: "string", multiple: true },
       help: { type: "boolean" },
     },
   });
@@ -41,6 +44,14 @@ function getOptions() {
     if (!choices.includes(values[key]))
       throw new Error(`--${key} must be one of ${choices.join(", ")}`);
   }
+  if (
+    values.merge &&
+    (values.mode !== "fast" || values.backend !== "cpu" || values.order !== "both" ||
+      values.case || values.ci || values["software-gpu"] || values.chromium)
+  )
+    throw new Error(
+      "--merge cannot be combined with --mode, --backend, --order, --case, --ci, --software-gpu, or --chromium",
+    );
   if (
     values.ci &&
     (values.mode !== "fast" || values.backend !== "cpu" || values.order !== "both" || values.case)
@@ -118,10 +129,61 @@ function fastCpuRegressionPass(report) {
   });
 }
 
+function printReport(report, out) {
+  for (const result of report.results.filter((result) => result.acceptanceResolution)) {
+    const { nx, ny } = result.resolution;
+    const values = result.error ?? result.metrics.map(
+      (metric) => `${metric.id}=${metric.value ?? "missing"} (limit ${metric.tolerance} ${metric.unit})`,
+    ).join(", ");
+    console.log(`${result.pass ? "PASS" : "FAIL"} ${result.backend} order ${result.order} ${result.case} ${nx}×${ny} ${values}`);
+  }
+  console.log(`Report written to ${out}`);
+  console.log(`Full verification gate: ${report.gatePassed ? "passed" : "pending"}`);
+}
+
+function coversFullSuite(report, caseIds) {
+  return report.mode === "full" && ["cpu", "gpu"].every((backend) =>
+    [1, 2].every((order) =>
+      caseIds.every((id) =>
+        report.results.some((result) =>
+          result.backend === backend && result.order === order && result.case === id),
+      ),
+    ),
+  );
+}
+
 async function main() {
   const options = getOptions();
   if (!options) {
     console.log(help);
+    return;
+  }
+
+  if (options.merge) {
+    const server = await createServer({
+      configFile: false,
+      server: { host: "127.0.0.1", port: 0, watch: null },
+      logLevel: "silent",
+    });
+    try {
+      const { mergeVerificationReports } = await server.ssrLoadModule("/verification/engine.ts");
+      const { caseIds } = await server.ssrLoadModule("/verification/types.ts");
+      const inputs = await Promise.all(
+        options.merge.map(async (path) => JSON.parse(await readFile(resolve(path), "utf8"))),
+      );
+      const report = mergeVerificationReports(inputs);
+      const out = resolve(options.out ?? (
+        coversFullSuite(report, caseIds)
+          ? "public/verification-report.json"
+          : `verification/report-${report.mode}.json`
+      ));
+      await mkdir(dirname(out), { recursive: true });
+      await writeFile(out, `${JSON.stringify(report, null, 2)}\n`);
+      printReport(report, out);
+      if (!report.pass) process.exitCode = 1;
+    } finally {
+      await server.close();
+    }
     return;
   }
 
@@ -168,15 +230,7 @@ async function main() {
     const report = mergeVerificationReports(reports);
     await mkdir(dirname(out), { recursive: true });
     await writeFile(out, `${JSON.stringify(report, null, 2)}\n`);
-    for (const result of report.results.filter((result) => result.acceptanceResolution)) {
-      const { nx, ny } = result.resolution;
-      const values = result.error ?? result.metrics.map(
-        (metric) => `${metric.id}=${metric.value ?? "missing"} (limit ${metric.tolerance} ${metric.unit})`,
-      ).join(", ");
-      console.log(`${result.pass ? "PASS" : "FAIL"} ${result.backend} order ${result.order} ${result.case} ${nx}×${ny} ${values}`);
-    }
-    console.log(`Report written to ${out}`);
-    console.log(`Full verification gate: ${report.gatePassed ? "passed" : "pending"}`);
+    printReport(report, out);
     const pass = options.ci ? fastCpuRegressionPass(report) : report.pass;
     if (options.ci) console.log(`Fast CPU regression check: ${pass ? "passed" : "failed"}`);
     if (!pass) process.exitCode = 1;
