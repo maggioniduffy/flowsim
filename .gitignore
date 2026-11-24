@@ -3,3 +3,5 @@ dist/
 playwright-report/
 test-results/
 .wrangler/
+verification/report-fast.json
+verification/report-full.json

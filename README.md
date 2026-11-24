@@ -6,12 +6,12 @@ WebGPU, con un solver de referencia en CPU para verificación.
 *An original 2D shallow-water flood solver that runs in the browser on
 WebGPU, with a CPU TypeScript reference solver for checking.*
 
-> **Estado / Status:** fase 1, solver de primer y segundo orden en CPU y WebGPU.
-> La verificación con soluciones analíticas corresponde a la fase 2. Ver [plan.md](plan.md).
+> **Estado / Status:** fase 2, verificación del solver de primer y segundo
+> orden en CPU y WebGPU con soluciones analíticas. Ver [plan.md](plan.md).
 >
-> **Aviso:** Modelo verificado con casos de referencia; sin verificar para
-> sitios reales. *(Verification cases are phase 2; nothing is verified
-> yet.)*
+> **Aviso:** los casos de verificación son sintéticos. La validación para
+> sitios reales queda pendiente. *(Verification uses synthetic cases.
+> Real-site validation is pending.)*
 
 ## Scope
 
@@ -40,6 +40,41 @@ npm run build      # static build in dist/
 The status page reports the WebGPU smoke check or CPU fallback. Playwright
 also runs the hydraulic solver on synthetic grids and compares the GPU
 readback with the CPU reference.
+
+## Verification
+
+The runner evaluates the five synthetic cases in the
+[verification protocol](plan/02-verification.md) and writes a JSON report
+with per-resolution metrics, analytic and numeric profiles, convergence
+rates for dam breaks, backend, order, date, and the Git HEAD SHA.
+
+```bash
+npm run verify -- --ci                                      # Fast CPU regression check
+npm run verify -- --mode full                                # Full CPU comparisons
+npm run verify -- --mode full --backend both                 # Full CPU and WebGPU gate
+npm run verify -- --backend gpu --order 2 --case ritter       # Fast WebGPU Ritter run
+```
+
+WebGPU runs use Playwright Chromium. Install it with
+`npx playwright install chromium`, or pass `--chromium PATH` for an
+existing installation. Use `--software-gpu` to run through SwiftShader.
+Both solver orders run by default. Use `--out PATH` to select the report
+destination. The full run with both backends, both orders, and every case
+writes `public/verification-report.json` for the app. Other runs default
+to `verification/report-fast.json` or `verification/report-full.json`.
+
+The runner writes the report before returning a failing exit code for
+scientific comparisons that miss their limits. The fast CPU regression
+check uses the frozen limits for lake, rain, and the finest fast dam-break
+grids. At Thacker's fast resolution, CI requires both relative errors to
+beat the zero-depth and zero-velocity predictors. The JSON preserves the
+scientific comparison to the fixed 5% limits. Full gate acceptance
+requires all five cases to meet the frozen tolerances for both solvers and
+both orders at the designated full resolutions.
+
+Both CPU orders also run the UK Environment Agency's openly licensed
+Test 3. See the setup, data attribution, and qualitative comparison in
+[Environment Agency Test 3](verification/ea-test3.md).
 
 ## Solver orders
 
