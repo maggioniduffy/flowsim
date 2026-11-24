@@ -1,6 +1,8 @@
 export const dictionaries = {
   es: {
-    pending: "Verificación con casos de referencia pendiente",
+    verification: "Verificación",
+    darkTheme: "Tema oscuro",
+    lightTheme: "Tema claro",
     title: "flowsim",
     language: "English",
     checking: "Comprobando WebGPU…",
@@ -11,11 +13,12 @@ export const dictionaries = {
     error: "Error en la comprobación de WebGPU",
     adapter: "Adaptador",
     limits: "Límites",
-    notice:
-      "Modelo verificado con casos de referencia; sin verificar para sitios reales",
+    notice: "Simulador sin verificar para sitios reales.",
   },
   en: {
-    pending: "Reference case verification pending",
+    verification: "Verification",
+    darkTheme: "Dark theme",
+    lightTheme: "Light theme",
     title: "flowsim",
     language: "Español",
     checking: "Checking WebGPU…",
@@ -26,8 +29,7 @@ export const dictionaries = {
     error: "WebGPU check failed",
     adapter: "Adapter",
     limits: "Limits",
-    notice:
-      "Model verified against reference cases; not verified for real sites",
+    notice: "Simulator not verified for real sites.",
   },
 } as const;
 export type Language = keyof typeof dictionaries;

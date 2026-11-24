@@ -32,5 +32,5 @@ test('reports the exact CPU fallback when WebGPU is unavailable', async ({ page 
   await page.goto('/?lang=en');
   await expect(page.locator('body')).toHaveAttribute('data-gpu-status', 'fallback');
   await expect(page.getByRole('status')).toHaveText('WebGPU unavailable: the CPU reference solver will be used (slower)');
-  await expect(page.getByText('Model verified against reference cases; not verified for real sites', { exact: true })).toBeVisible();
+  await expect(page.getByText('Simulator not verified for real sites.', { exact: true })).toBeVisible();
 });
