@@ -63,6 +63,21 @@ destination. The full run with both backends, both orders, and every case
 writes `public/verification-report.json` for the app. Other runs default
 to `verification/report-fast.json` or `verification/report-full.json`.
 
+To merge reports produced separately, pass `--merge PATH` once per report.
+No cases run: the reports are combined (same mode and commit required), the
+usual PASS/FAIL lines and gate line are printed, and the exit code is 1 when
+the merged report does not pass. `--merge` cannot be combined with `--mode`,
+`--backend`, `--order`, `--case`, `--ci`, `--software-gpu`, or `--chromium`.
+The default destination follows the same rule as above.
+
+The full suite is too heavy for a small laptop, so the manually dispatched
+[Verify full](.github/workflows/verify-full.yml) workflow (Actions tab, input
+`mode` full or fast) runs CPU and GPU, orders 1 and 2, as four parallel jobs.
+A final job merges their reports into the `verification-report` artifact,
+which has the `public/verification-report.json` format. GPU results in CI
+come from SwiftShader (software WebGPU), not a hardware GPU. Commit the
+downloaded artifact to publish it in the app.
+
 The runner writes the report before returning a failing exit code for
 scientific comparisons that miss their limits. The fast CPU regression
 check uses the frozen limits for lake, rain, and the finest fast dam-break

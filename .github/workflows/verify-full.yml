@@ -1,0 +1,81 @@
+name: Verify full
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Benchmark resolution
+        type: choice
+        options:
+          - full
+          - fast
+        default: full
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    name: ${{ matrix.backend }} order ${{ matrix.order }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [cpu, gpu]
+        order: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - if: matrix.backend == 'gpu'
+        run: npx playwright install --with-deps chromium
+      # A scientific FAIL exits 1 after the report is written; the upload
+      # below still runs and the job is reported as failed.
+      - name: Run verification
+        run: >-
+          npm run verify --
+          --mode "${{ inputs.mode }}"
+          --backend "${{ matrix.backend }}"
+          --order "${{ matrix.order }}"
+          ${{ matrix.backend == 'gpu' && '--software-gpu' || '' }}
+          --out "${{ runner.temp }}/report-${{ matrix.backend }}-${{ matrix.order }}.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verification-${{ matrix.backend }}-${{ matrix.order }}
+          path: ${{ runner.temp }}/report-${{ matrix.backend }}-${{ matrix.order }}.json
+          if-no-files-found: error
+
+  merge:
+    needs: run
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: verification-*
+          path: ${{ runner.temp }}/reports
+      - name: Merge reports
+        run: >-
+          npm run verify --
+          --merge "${{ runner.temp }}/reports/verification-cpu-1/report-cpu-1.json"
+          --merge "${{ runner.temp }}/reports/verification-cpu-2/report-cpu-2.json"
+          --merge "${{ runner.temp }}/reports/verification-gpu-1/report-gpu-1.json"
+          --merge "${{ runner.temp }}/reports/verification-gpu-2/report-gpu-2.json"
+          --out "${{ runner.temp }}/verification-report.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verification-report
+          path: ${{ runner.temp }}/verification-report.json
+          if-no-files-found: error
