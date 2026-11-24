@@ -7,7 +7,7 @@ Phase index. States: `pendiente` (not started), `en curso` (in progress),
 |---|-------|-------|------|
 | 0 | Bases: Vite + TS, WebGPU setup, CPU reference module, CI, deploy proposal | completa | [plan/00-bases.md](plan/00-bases.md) |
 | 1 | Solver: FV 2D shallow water, HLLC, hydrostatic reconstruction, wet/dry, Manning, CFL, rain, BCs (CPU + GPU) | completa | [plan/01-solver.md](plan/01-solver.md) |
-| 2 | Verification gate: analytic cases + mass conservation, report and page | pendiente | [plan/02-verification.md](plan/02-verification.md) |
+| 2 | Verification gate: analytic cases + mass conservation, report and page | en curso | [plan/02-verification.md](plan/02-verification.md) |
 | 3 | Terrain and scenario: GeoTIFF / GLO-30, catchment clip, Manning map, hyetograph | pendiente (requires phase 2) | [plan/03-terrain-scenario.md](plan/03-terrain-scenario.md) |
 | 4 | Viewer: animated depth/velocity, max envelope, time series, cross-sections | pendiente | [plan/04-viewer.md](plan/04-viewer.md) |
 | 5 | Integration contract: npm core package + JSON scenario/result for clima-ideas | pendiente (requires phase 2) | [plan/05-integration.md](plan/05-integration.md) |
