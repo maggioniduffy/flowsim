@@ -1,6 +1,6 @@
 # Phase 0 — Bases
 
-State: **en curso**
+State: **completa**
 
 ## Goal
 
@@ -39,8 +39,7 @@ module boundaries and a trivial CPU kernel used to prove the test harness.
      `--use-angle=swiftshader` / SwiftShader where available). If the
      adapter is still unavailable on the CI runner, the e2e test asserts the
      CPU-fallback message instead of failing. Which path ran is printed in
-     the test output. Whether GitHub-hosted runners expose a software
-     WebGPU adapter: **sin verificar** (checked in this phase).
+     the test output. See Results for the path observed on the GitHub-hosted runner.
 7. **Deploy target proposal** — Cloudflare Workers with static assets (same
    as clima-ideas): `wrangler.jsonc` with `assets.directory = ./dist`, no
    Worker script needed for phase 0. Deploy is **not** run automatically
@@ -57,4 +56,21 @@ module boundaries and a trivial CPU kernel used to prove the test harness.
 
 ## Results
 
-(filled in when the phase completes)
+The [Phase 0 implementation](https://github.com/maggioniduffy/flowsim/pull/1)
+was merged into `main`.
+
+| Check | Local | GitHub Actions (Node 22) |
+| --- | --- | --- |
+| Lint, strict typecheck, production build | Passed | Passed |
+| Vitest | 10 passed | 10 passed |
+| Playwright, normal Chromium launch | WebGPU ready on SwiftShader | WebGPU ready |
+| Playwright, WebGPU API disabled | CPU fallback message passed | CPU fallback message passed |
+
+The WGSL smoke kernel computed `2*x + y` for four synthetic input pairs.
+All four Float32 readbacks agreed with the Float64 CPU result within the
+absolute tolerance of `1e-6`. The [PR run](https://github.com/maggioniduffy/flowsim/actions/runs/45301236019)
+logged `WebGPU test branch: ready`. The CI log does not identify the adapter.
+
+Spanish and English screenshots from the local dev server showed the translated
+notice, WebGPU status, adapter, limits, and passing smoke check. Hydraulic
+verification is scheduled for phase 2. Cloudflare deployment remains a proposal.
