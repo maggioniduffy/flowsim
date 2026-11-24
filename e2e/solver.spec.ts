@@ -1,0 +1,40 @@
+import { expect, test } from "@playwright/test";
+
+test("GPU agrees with the CPU solver and CFL reduction", async ({ page }) => {
+  test.setTimeout(120_000);
+  page.on("console", (message) => {
+    if (message.type() === "error" || message.type() === "warning")
+      console.log(`Browser ${message.type()}: ${message.text()}`);
+  });
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const path = "/e2e/solver-browser.ts";
+    const helper = await import(/* @vite-ignore */ path);
+    return helper.runSolverComparison();
+  });
+  if (result.skipReason) {
+    console.log(`WebGPU acquisition unavailable: ${result.skipReason}`);
+    test.skip(true, `WebGPU acquisition unavailable: ${result.skipReason}`);
+  }
+  for (const scenario of result.scenarios) {
+    console.log(
+      `${scenario.name}: ${JSON.stringify(scenario.errors)}, CFL CPU=${scenario.cpuDt}, GPU=${scenario.gpuDt}`,
+    );
+    for (const field of ["h", "hu", "hv"] as const) {
+      expect(
+        scenario.errors[field].max,
+        `${scenario.name} ${field} max error`,
+      ).toBeLessThanOrEqual(1e-4);
+      // Depth uses the phase target for relative L1. Momentum is checked by
+      // max absolute error (m²/s): relative error is unstable for still water.
+      if (field === "h")
+        expect(scenario.errors.h.relativeL1).toBeLessThanOrEqual(1e-4);
+    }
+    expect(scenario.initialGpuDt).toBeCloseTo(scenario.initialCpuDt, 5);
+    expect(scenario.gpuDt).toBeCloseTo(scenario.cpuDt, 5);
+  }
+  console.log(`Dry inlet advance: ${JSON.stringify(result.advance)}`);
+  expect(result.advance.time).toBeCloseTo(0.1, 12);
+  expect(result.advance.volume).toBeCloseTo(0.8 * 0.05 + 0.4 * 0.05, 6);
+  expect(result.advance.minDepth).toBeGreaterThanOrEqual(0);
+});

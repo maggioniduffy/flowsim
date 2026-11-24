@@ -17,9 +17,10 @@ describe("reference solver", () => {
     expect(() => createState({ nx: 0, ny: 1, dx: 1, dy: 1 })).toThrow();
   });
   it("only advances time", () => {
-    const state = createState({ nx: 1, ny: 1, dx: 1, dy: 1 });
+    const grid = { nx: 1, ny: 1, dx: 1, dy: 1 };
+    const state = createState(grid);
     state.h[0] = 2;
-    const solver = new ReferenceSolver(state);
+    const solver = new ReferenceSolver(grid, state);
     solver.step(0.5);
     expect(solver.time).toBe(0.5);
     expect(solver.state()).toBe(state);
