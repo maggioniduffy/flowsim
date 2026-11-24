@@ -1,0 +1,283 @@
+import { createState, type Grid, type State } from "../src/core/grid";
+import { ReferenceSolver } from "../src/cpu/reference-solver";
+import { GpuSolver } from "../src/gpu/solver";
+import { initGpu } from "../src/gpu/device";
+import type { SolverOptions } from "../src/core/scenario";
+
+const grid: Grid = { nx: 37, ny: 19, dx: 1.3, dy: 0.8 };
+const steps = [0.01, 0.014, 0.012, 0.009, 0.015, 0.01, 0.013, 0.011];
+type Scenario = {
+  name: string;
+  initial: (s: State, x: number, y: number, i: number) => void;
+  options?: SolverOptions;
+};
+const scenarios: Scenario[] = [
+  {
+    name: "smooth moving water over nonflat bed",
+    initial: (s, x, y, i) => {
+      s.z[i] = 0.08 * Math.sin(x * 0.19) * Math.cos(y * 0.23);
+      s.h[i] = 1.2 + 0.12 * Math.sin(x * 0.17) * Math.cos(y * 0.21) - s.z[i];
+      s.hu[i] = s.h[i] * (0.15 + 0.03 * Math.cos(y * 0.2));
+      s.hv[i] = s.h[i] * (0.06 + 0.02 * Math.sin(x * 0.2));
+    },
+  },
+  {
+    name: "lake with shoreline",
+    initial: (s, x, y, i) => {
+      s.z[i] = 0.2 + 0.055 * x + 0.012 * y;
+      s.h[i] = Math.max(0, 1.4 - s.z[i]);
+    },
+  },
+  {
+    name: "x dam break",
+    initial: (s, x, _y, i) => {
+      s.h[i] = x < 18 ? 2 : 0;
+    },
+  },
+  {
+    name: "y dam break",
+    initial: (s, _x, y, i) => {
+      s.h[i] = y < 9 ? 1.8 : 0.3;
+    },
+  },
+  {
+    name: "rain",
+    initial: (s, _x, _y, i) => {
+      s.h[i] = 0.3;
+    },
+    options: {
+      rain: {
+        series: [
+          { time: 0, value: 0.012 },
+          { time: 0.05, value: 0.003 },
+        ],
+        factors: Float64Array.from(
+          { length: grid.nx * grid.ny },
+          (_, i) => 0.4 + (i % 7) * 0.1,
+        ),
+      },
+    },
+  },
+  {
+    name: "friction",
+    initial: (s, x, y, i) => {
+      s.h[i] = 1 + x * 0.002;
+      s.hu[i] = i === grid.nx * grid.ny - 1 ? 3 : 0.5;
+      s.hv[i] = -0.2 + y * 0.001;
+    },
+    options: { manning: 0.08 },
+  },
+  {
+    name: "segmented inflow, outflow and walls",
+    initial: (s, _x, _y, i) => {
+      s.h[i] = 0.6;
+    },
+    options: {
+      boundaries: {
+        left: {
+          type: "inflow",
+          start: 3,
+          end: 13,
+          hydrograph: [
+            { time: 0, value: 0.8 },
+            { time: 0.05, value: 0.4 },
+          ],
+        },
+        right: { type: "outflow" },
+        top: { type: "wall" },
+        bottom: { type: "wall" },
+      },
+    },
+  },
+];
+
+export async function runSolverComparison() {
+  const acquired = await initGpu();
+  if (!acquired.ok)
+    return {
+      skipReason: `${acquired.reason}: ${String(acquired.detail)}`,
+      scenarios: [],
+    };
+  const results = [];
+  let orderDifference: { cpu: number; gpu: number } | undefined;
+  let wetDry:
+    | {
+        before: number;
+        cpu: number;
+        gpu: number;
+        cpuMin: number;
+        gpuMin: number;
+      }
+    | undefined;
+  let advance: { time: number; volume: number; minDepth: number } | undefined;
+  try {
+    for (const scenario of scenarios) {
+      const initial = createState(grid);
+      for (let y = 0; y < grid.ny; y++)
+        for (let x = 0; x < grid.nx; x++) {
+          const i = y * grid.nx + x;
+          scenario.initial(initial, x, y, i);
+        }
+      const copy = (): State => ({
+        z: initial.z.slice(),
+        h: initial.h.slice(),
+        hu: initial.hu.slice(),
+        hv: initial.hv.slice(),
+      });
+      const selectedSteps: number[] = [];
+      let firstCpu: State | undefined;
+      let firstGpu: State | undefined;
+      for (const order of [1, 2] as const) {
+        const options: SolverOptions = { ...scenario.options, order };
+        const cpu = new ReferenceSolver(grid, copy(), options);
+        const gpu = await GpuSolver.create(
+          acquired.device,
+          grid,
+          copy(),
+          options,
+        );
+        try {
+          const initialCpuDt = cpu.stableDt(10);
+          const initialGpuDt = await gpu.stableDt(10);
+          for (let index = 0; index < steps.length; index++) {
+            const eventCap = cpu.time < 0.05 ? 0.05 - cpu.time : Infinity;
+            const dt =
+              order === 1
+                ? cpu.stableDt(Math.min(steps[index], eventCap))
+                : selectedSteps[index];
+            if (order === 1) selectedSteps.push(dt);
+            cpu.step(dt);
+            await gpu.step(dt);
+          }
+          const cpuDt = cpu.stableDt(10);
+          const gpuDt = await gpu.stableDt(10);
+          const reference = cpu.state();
+          const actual = await gpu.readState();
+          if (order === 1) {
+            firstCpu = reference;
+            firstGpu = actual;
+          } else if (scenario.name === "smooth moving water over nonflat bed") {
+            orderDifference = {
+              cpu: Math.max(
+                ...reference.h.map((v, i) => Math.abs(v - firstCpu!.h[i])),
+              ),
+              gpu: Math.max(
+                ...actual.h.map((v, i) => Math.abs(v - firstGpu!.h[i])),
+              ),
+            };
+          }
+          const errors = Object.fromEntries(
+            (["h", "hu", "hv"] as const).map((field) => {
+              let max = 0,
+                difference = 0,
+                magnitude = 0;
+              for (let i = 0; i < reference[field].length; i++) {
+                const d = Math.abs(actual[field][i] - reference[field][i]);
+                if (!Number.isFinite(d))
+                  throw new Error(
+                    `${scenario.name}: nonfinite ${field} at ${i}`,
+                  );
+                max = Math.max(max, d);
+                difference += d;
+                magnitude += Math.abs(reference[field][i]);
+              }
+              // Relative error is undefined for near-zero reference momentum.
+              return [
+                field,
+                {
+                  max,
+                  relativeL1: magnitude > 1e-12 ? difference / magnitude : null,
+                  meanAbsolute: difference / reference[field].length,
+                },
+              ];
+            }),
+          );
+          results.push({
+            name: `${scenario.name} (order ${order})`,
+            errors,
+            cpuDt,
+            gpuDt,
+            initialCpuDt,
+            initialGpuDt,
+          });
+        } finally {
+          gpu.destroy();
+        }
+      }
+    }
+    const wetDryGrid: Grid = { nx: 6, ny: 6, dx: 1, dy: 1 };
+    const wetDryState = createState(wetDryGrid);
+    let seed = 3;
+    const random = () =>
+      (seed = (1664525 * seed + 1013904223) >>> 0) / 4294967296;
+    for (let i = 0; i < wetDryState.h.length; i++) {
+      const h = random() < 0.5 ? 0 : random() ** 3;
+      wetDryState.h[i] = h;
+      wetDryState.hu[i] = h * (random() * 2 - 1) * 20;
+      wetDryState.hv[i] = h * (random() * 2 - 1) * 20;
+    }
+    const wetDryCopy = (): State => ({
+      z: wetDryState.z.slice(),
+      h: wetDryState.h.slice(),
+      hu: wetDryState.hu.slice(),
+      hv: wetDryState.hv.slice(),
+    });
+    const wetDryCpu = new ReferenceSolver(wetDryGrid, wetDryCopy(), {
+      order: 2,
+    });
+    const wetDryGpu = await GpuSolver.create(
+      acquired.device,
+      wetDryGrid,
+      wetDryCopy(),
+      { order: 2 },
+    );
+    try {
+      const dt = wetDryCpu.stableDt(10);
+      wetDryCpu.step(dt);
+      await wetDryGpu.step(dt);
+      const cpu = wetDryCpu.state().h;
+      const gpu = (await wetDryGpu.readState()).h;
+      wetDry = {
+        before: wetDryState.h.reduce((a, b) => a + b, 0),
+        cpu: cpu.reduce((a, b) => a + b, 0),
+        gpu: gpu.reduce((a, b) => a + b, 0),
+        cpuMin: Math.min(...cpu),
+        gpuMin: Math.min(...gpu),
+      };
+    } finally {
+      wetDryGpu.destroy();
+    }
+    const forced = await GpuSolver.create(
+      acquired.device,
+      grid,
+      createState(grid),
+      {
+        boundaries: {
+          left: {
+            type: "inflow",
+            start: 3,
+            end: 13,
+            hydrograph: [
+              { time: 0, value: 0.8 },
+              { time: 0.05, value: 0.4 },
+            ],
+          },
+        },
+      },
+    );
+    try {
+      await forced.advance(0.1);
+      const state = await forced.readState();
+      advance = {
+        time: forced.time,
+        volume: state.h.reduce((a, b) => a + b, 0) * grid.dx * grid.dy,
+        minDepth: Math.min(...state.h),
+      };
+    } finally {
+      forced.destroy();
+    }
+  } finally {
+    acquired.device.destroy();
+  }
+  return { scenarios: results, advance, orderDifference, wetDry };
+}
