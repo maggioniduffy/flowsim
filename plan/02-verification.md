@@ -90,4 +90,4 @@ Ritter and Stoker use the flat-bed Riemann solutions, and Thacker uses
 the rotating planar surface in a paraboloid. Sources:
 [SWASHES](https://doi.org/10.1002/fld.3741),
 [Thacker](https://doi.org/10.1017/S0022112081001882),
-[Stoker](https://doi.org/10.1002/9781118032954).
+[Stoker](https://doi.org/10.1002/9781118033159.ch10).
