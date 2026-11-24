@@ -1,6 +1,6 @@
 # Phase 2 — Verification gate
 
-State: **pendiente**
+State: **en curso**
 
 **Gate:** no terrain work (phase 3) and no clima-ideas integration
 (phase 5) start until every case below passes on the CPU solver and the GPU
@@ -49,3 +49,45 @@ cases, as an independent reference. Not required for the gate.
   of metrics; each case labelled "caso sintético" with the analytic source.
 - CI runs the CPU verification suite (fast resolutions); full resolutions
   run on demand (Haiku subagent for long runs).
+
+## Protocol fixed before running the benchmarks
+
+Use the same synthetic inputs for both orders and backends. Use SI units,
+gravity 9.81, CFL 0.4, zero Manning friction, wall boundaries and the
+default dry threshold. Coordinates below refer to cell centres. Full runs
+decide the gate. Fast runs exercise the same cases in CI and report their
+own results. Keep the proposed limits above for both orders. They measure
+precision at rest, integrated wave error, shock displacement at grid scale,
+and closed-domain conservation, respectively.
+
+- **Lake**: 16 × 8 unit cells, bed z = max(0, 1.5 - 0.2 r) where r is
+  the distance from the domain centre, stage 1. At 10,000 steps of 0.025 s
+  (100 steps for CI) compare depth to max(0,1-z) everywhere, the stage
+  residual on wet cells and depth residual on emerged cells. Measure
+  maximum discharge magnitude separately.
+- **Ritter and Stoker**: x in [-10,10], four unit-width rows, dam at zero,
+  initial depths 1 and 0 (Ritter) or 1 and 0.25 (Stoker). At 1 s compare
+  cell-centre depths using sum of absolute errors divided by sum of exact
+  depths. Use 256, 512 and 1024 columns (64,128,256 for CI), gate at the
+  finest mesh and report successive log2 error ratios. Locate the Stoker
+  shock by linear interpolation at the downstream crossing of the mean
+  of star and right depths. A missing crossing fails.
+- **Thacker**: domain [-1.5,1.5]², bed z=x²+y². With ω=sqrt(2g), the
+  wet disk has centre C=0.25(cos ωt,sin ωt), h=max(0,1-|x-C|²) and
+  velocity C′. Run one period at 256² (32² for CI). Sample 16 equal
+  time intervals, excluding the initial state. Compute relative depth L1
+  over space and time. For velocity sum h_exact |u_num-C′| divided by
+  sum h_exact |C′| over all samples, using zero numerical velocity when
+  dry. This preserves the contribution of missed shoreline cells.
+- **Rain**: 16 × 8 unit cells, initially uniform depth 1. Apply 0.01 m/s
+  for 1 s then 0.02 m/s for 1 s with factors 0.5 or 1.5 alternating by
+  column. Compare final volume with initial volume plus the independent
+  piecewise integral, normalized by initial volume. Sum volumes in Float64.
+
+The mesh choices are synthetic experiment parameters. Keep fast-grid
+accuracy results identifiable separately from full-resolution acceptance.
+Ritter and Stoker use the flat-bed Riemann solutions, and Thacker uses
+the rotating planar surface in a paraboloid. Sources:
+[SWASHES](https://doi.org/10.1002/fld.3741),
+[Thacker](https://doi.org/10.1017/S0022112081001882),
+[Stoker](https://doi.org/10.1002/9781118032954).
