@@ -61,3 +61,45 @@ export function hllc(
     fr[2] + sr * (hs * vr - hr * vr),
   ];
 }
+
+export interface FaceCell extends FluxState {
+  z: number;
+}
+
+/** Hydrostatic reconstruction and pressure corrections for each face side. */
+export function hydrostaticFlux(
+  left: FaceCell,
+  right: FaceCell,
+  gravity: number,
+  dry: number,
+): { flux: Flux; leftCorrection: number; rightCorrection: number } {
+  const bed = Math.max(left.z, right.z);
+  const hl = Math.max(0, left.h - (bed - left.z));
+  const hr = Math.max(0, right.h - (bed - right.z));
+  const reconstruct = (c: FaceCell, depth: number): FluxState => ({
+    h: depth,
+    normal: c.h > dry ? (c.normal * depth) / c.h : 0,
+    transverse: c.h > dry ? (c.transverse * depth) / c.h : 0,
+  });
+  return {
+    flux: hllc(reconstruct(left, hl), reconstruct(right, hr), gravity, dry),
+    leftCorrection: 0.5 * gravity * (left.h ** 2 - hl ** 2),
+    rightCorrection: 0.5 * gravity * (right.h ** 2 - hr ** 2),
+  };
+}
+
+/** Exact prescribed mass flux; pressure uses the adjacent interior depth. */
+export function inletFlux(
+  q: number,
+  interiorDepth: number,
+  positive: boolean,
+  gravity: number,
+  dry: number,
+): Flux {
+  const inletDepth = Math.max(interiorDepth, Math.cbrt((q * q) / gravity), dry);
+  return [
+    positive ? q : -q,
+    (q * q) / inletDepth + 0.5 * gravity * interiorDepth ** 2,
+    0,
+  ];
+}

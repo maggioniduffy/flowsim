@@ -1,7 +1,6 @@
 import { createState, type Grid, type State } from "../src/core/grid";
 import { ReferenceSolver } from "../src/cpu/reference-solver";
 import { GpuSolver } from "../src/gpu/solver";
-import shader from "../src/gpu/solver.wgsl?raw";
 import { initGpu } from "../src/gpu/device";
 import type { SolverOptions } from "../src/core/scenario";
 
@@ -13,6 +12,15 @@ type Scenario = {
   options?: SolverOptions;
 };
 const scenarios: Scenario[] = [
+  {
+    name: "smooth moving water over nonflat bed",
+    initial: (s, x, y, i) => {
+      s.z[i] = 0.08 * Math.sin(x * 0.19) * Math.cos(y * 0.23);
+      s.h[i] = 1.2 + 0.12 * Math.sin(x * 0.17) * Math.cos(y * 0.21) - s.z[i];
+      s.hu[i] = s.h[i] * (0.15 + 0.03 * Math.cos(y * 0.2));
+      s.hv[i] = s.h[i] * (0.06 + 0.02 * Math.sin(x * 0.2));
+    },
+  },
   {
     name: "lake with shoreline",
     initial: (s, x, y, i) => {
@@ -90,20 +98,17 @@ export async function runSolverComparison() {
       skipReason: `${acquired.reason}: ${String(acquired.detail)}`,
       scenarios: [],
     };
-  const info = await acquired.device
-    .createShaderModule({ code: shader })
-    .getCompilationInfo();
-  const errors = info.messages.filter((message) => message.type === "error");
-  if (errors.length)
-    throw new Error(
-      errors
-        .map(
-          (message) =>
-            `${message.lineNum}:${message.linePos} ${message.message}`,
-        )
-        .join("\n"),
-    );
   const results = [];
+  let orderDifference: { cpu: number; gpu: number } | undefined;
+  let wetDry:
+    | {
+        before: number;
+        cpu: number;
+        gpu: number;
+        cpuMin: number;
+        gpuMin: number;
+      }
+    | undefined;
   let advance: { time: number; volume: number; minDepth: number } | undefined;
   try {
     for (const scenario of scenarios) {
@@ -119,61 +124,128 @@ export async function runSolverComparison() {
         hu: initial.hu.slice(),
         hv: initial.hv.slice(),
       });
-      const cpu = new ReferenceSolver(grid, copy(), scenario.options);
-      const gpu = await GpuSolver.create(
-        acquired.device,
-        grid,
-        copy(),
-        scenario.options,
-      );
-      try {
-        const initialCpuDt = cpu.stableDt(10);
-        const initialGpuDt = await gpu.stableDt(10);
-        for (const cap of steps) {
-          const eventCap = cpu.time < 0.05 ? 0.05 - cpu.time : Infinity;
-          const dt = cpu.stableDt(Math.min(cap, eventCap));
-          cpu.step(dt);
-          await gpu.step(dt);
-        }
-        const cpuDt = cpu.stableDt(10);
-        const gpuDt = await gpu.stableDt(10);
-        const reference = cpu.state();
-        const actual = await gpu.readState();
-        const errors = Object.fromEntries(
-          (["h", "hu", "hv"] as const).map((field) => {
-            let max = 0,
-              difference = 0,
-              magnitude = 0;
-            for (let i = 0; i < reference[field].length; i++) {
-              const d = Math.abs(actual[field][i] - reference[field][i]);
-              if (!Number.isFinite(d))
-                throw new Error(`${scenario.name}: nonfinite ${field} at ${i}`);
-              max = Math.max(max, d);
-              difference += d;
-              magnitude += Math.abs(reference[field][i]);
-            }
-            // Relative error is undefined for near-zero reference momentum.
-            return [
-              field,
-              {
-                max,
-                relativeL1: magnitude > 1e-12 ? difference / magnitude : null,
-                meanAbsolute: difference / reference[field].length,
-              },
-            ];
-          }),
+      const selectedSteps: number[] = [];
+      let firstCpu: State | undefined;
+      let firstGpu: State | undefined;
+      for (const order of [1, 2] as const) {
+        const options: SolverOptions = { ...scenario.options, order };
+        const cpu = new ReferenceSolver(grid, copy(), options);
+        const gpu = await GpuSolver.create(
+          acquired.device,
+          grid,
+          copy(),
+          options,
         );
-        results.push({
-          name: scenario.name,
-          errors,
-          cpuDt,
-          gpuDt,
-          initialCpuDt,
-          initialGpuDt,
-        });
-      } finally {
-        gpu.destroy();
+        try {
+          const initialCpuDt = cpu.stableDt(10);
+          const initialGpuDt = await gpu.stableDt(10);
+          for (let index = 0; index < steps.length; index++) {
+            const eventCap = cpu.time < 0.05 ? 0.05 - cpu.time : Infinity;
+            const dt =
+              order === 1
+                ? cpu.stableDt(Math.min(steps[index], eventCap))
+                : selectedSteps[index];
+            if (order === 1) selectedSteps.push(dt);
+            cpu.step(dt);
+            await gpu.step(dt);
+          }
+          const cpuDt = cpu.stableDt(10);
+          const gpuDt = await gpu.stableDt(10);
+          const reference = cpu.state();
+          const actual = await gpu.readState();
+          if (order === 1) {
+            firstCpu = reference;
+            firstGpu = actual;
+          } else if (scenario.name === "smooth moving water over nonflat bed") {
+            orderDifference = {
+              cpu: Math.max(
+                ...reference.h.map((v, i) => Math.abs(v - firstCpu!.h[i])),
+              ),
+              gpu: Math.max(
+                ...actual.h.map((v, i) => Math.abs(v - firstGpu!.h[i])),
+              ),
+            };
+          }
+          const errors = Object.fromEntries(
+            (["h", "hu", "hv"] as const).map((field) => {
+              let max = 0,
+                difference = 0,
+                magnitude = 0;
+              for (let i = 0; i < reference[field].length; i++) {
+                const d = Math.abs(actual[field][i] - reference[field][i]);
+                if (!Number.isFinite(d))
+                  throw new Error(
+                    `${scenario.name}: nonfinite ${field} at ${i}`,
+                  );
+                max = Math.max(max, d);
+                difference += d;
+                magnitude += Math.abs(reference[field][i]);
+              }
+              // Relative error is undefined for near-zero reference momentum.
+              return [
+                field,
+                {
+                  max,
+                  relativeL1: magnitude > 1e-12 ? difference / magnitude : null,
+                  meanAbsolute: difference / reference[field].length,
+                },
+              ];
+            }),
+          );
+          results.push({
+            name: `${scenario.name} (order ${order})`,
+            errors,
+            cpuDt,
+            gpuDt,
+            initialCpuDt,
+            initialGpuDt,
+          });
+        } finally {
+          gpu.destroy();
+        }
       }
+    }
+    const wetDryGrid: Grid = { nx: 6, ny: 6, dx: 1, dy: 1 };
+    const wetDryState = createState(wetDryGrid);
+    let seed = 3;
+    const random = () =>
+      (seed = (1664525 * seed + 1013904223) >>> 0) / 4294967296;
+    for (let i = 0; i < wetDryState.h.length; i++) {
+      const h = random() < 0.5 ? 0 : random() ** 3;
+      wetDryState.h[i] = h;
+      wetDryState.hu[i] = h * (random() * 2 - 1) * 20;
+      wetDryState.hv[i] = h * (random() * 2 - 1) * 20;
+    }
+    const wetDryCopy = (): State => ({
+      z: wetDryState.z.slice(),
+      h: wetDryState.h.slice(),
+      hu: wetDryState.hu.slice(),
+      hv: wetDryState.hv.slice(),
+    });
+    const wetDryCpu = new ReferenceSolver(wetDryGrid, wetDryCopy(), {
+      order: 2,
+    });
+    const wetDryGpu = await GpuSolver.create(
+      acquired.device,
+      wetDryGrid,
+      wetDryCopy(),
+      { order: 2 },
+    );
+    try {
+      const dt = wetDryCpu.stableDt(10);
+      wetDryCpu.step(dt);
+      await wetDryGpu.step(dt);
+      const cpu = wetDryCpu.state().h;
+      const gpu = (await wetDryGpu.readState()).h;
+      wetDry = {
+        before: wetDryState.h.reduce((a, b) => a + b, 0),
+        cpu: cpu.reduce((a, b) => a + b, 0),
+        gpu: gpu.reduce((a, b) => a + b, 0),
+        cpuMin: Math.min(...cpu),
+        gpuMin: Math.min(...gpu),
+      };
+    } finally {
+      wetDryGpu.destroy();
     }
     const forced = await GpuSolver.create(
       acquired.device,
@@ -207,5 +279,5 @@ export async function runSolverComparison() {
   } finally {
     acquired.device.destroy();
   }
-  return { scenarios: results, advance };
+  return { scenarios: results, advance, orderDifference, wetDry };
 }

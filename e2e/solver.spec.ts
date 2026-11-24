@@ -33,6 +33,16 @@ test("GPU agrees with the CPU solver and CFL reduction", async ({ page }) => {
     expect(scenario.initialGpuDt).toBeCloseTo(scenario.initialCpuDt, 5);
     expect(scenario.gpuDt).toBeCloseTo(scenario.cpuDt, 5);
   }
+  console.log(
+    `Smooth case order differences: ${JSON.stringify(result.orderDifference)}`,
+  );
+  expect(result.orderDifference.cpu).toBeGreaterThan(1e-6);
+  expect(result.orderDifference.gpu).toBeGreaterThan(1e-6);
+  console.log(`Closed wet/dry volume: ${JSON.stringify(result.wetDry)}`);
+  expect(result.wetDry.cpuMin).toBeGreaterThanOrEqual(0);
+  expect(result.wetDry.gpuMin).toBeGreaterThanOrEqual(0);
+  expect(result.wetDry.cpu).toBeCloseTo(result.wetDry.before, 7);
+  expect(result.wetDry.gpu).toBeCloseTo(result.wetDry.before, 5);
   console.log(`Dry inlet advance: ${JSON.stringify(result.advance)}`);
   expect(result.advance.time).toBeCloseTo(0.1, 12);
   expect(result.advance.volume).toBeCloseTo(0.8 * 0.05 + 0.4 * 0.05, 6);

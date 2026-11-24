@@ -1,6 +1,6 @@
 # Phase 1 — Solver
 
-State: **en curso**
+State: **completa**
 
 ## Goal
 
@@ -21,7 +21,7 @@ Conserved variables `U = (h, hu, hv)`, bed elevation `z(x, y)`, gravity
 
 `R` is rainfall intensity (m/s), `S_f` the Manning friction term.
 
-## Numerical scheme (to implement)
+## Numerical scheme
 
 1. **Flux**: HLLC approximate Riemann solver (Toro), with the passive
    transverse velocity carried by the contact wave. Wave speed estimates:
@@ -33,8 +33,9 @@ Conserved variables `U = (h, hu, hv)`, bed elevation `z(x, y)`, gravity
    the corresponding pressure correction source term.
 3. **Order**: first order in space and time first (gate-able); second order
    (MUSCL with minmod limiter on free surface `η = h + z`, Heun/SSP-RK2) as
-   a follow-up inside this phase once first order passes the phase 2
-   cases. Both orders kept selectable.
+   a selectable Phase 1 option. The approved sequencing change brings its
+   implementation and component tests into Phase 1. Formal analytic
+   verification of both orders belongs to Phase 2.
 4. **Wet/dry**: depth threshold `h_dry` (default `1e-6` m, configurable);
    velocities set to zero below threshold; nonnegative updated depths.
    Check nonnegativity and conservation together on wet/dry cases.
@@ -114,5 +115,29 @@ relative error for `hu`, where the maximum absolute difference was below
 4.5e-9 m²/s. The test still logs relative momentum errors. The two depth
 acceptance criteria retain their original values.
 
-The first-order implementation is ready for the formal Phase 2 analytic
-cases. The selectable MUSCL/SSP-RK2 mode remains pending that gate.
+## Second-order implementation
+
+Set `order: 2` in the CPU or GPU solver options. Each Euler stage limits
+slopes in free-surface elevation, depth, and both velocity components with
+minmod. It reconstructs face depths and bed elevations, then balances the
+hydrostatic face corrections with a centered bed-slope source inside the
+cell. Boundary cells use zero normal slopes. SSP-RK2 combines two Euler
+stages, with half a Manning drag step on either side. Both stages use the
+same rain and inflow values for the current forcing interval. Before
+each Euler update, the solver compares each cell's available water with
+its total outgoing flux. If necessary, adjacent cells apply the same
+donor factor to their shared face flux. This keeps the update conservative
+at fast wet/dry fronts. Prescribed inward discharge is applied in full.
+
+The Phase 1 browser suite ran both orders on seven scenarios in local
+Chromium using SwiftShader. Across the fourteen comparisons, the largest
+absolute depth difference was below 5.5e-7 m. The largest absolute momentum
+difference was below 6.3e-7 m²/s. On a separate closed 6 × 6 wet/dry grid,
+the GPU volume changed by less than 4e-8 m³ from an initial 2.90123606 m³.
+Both backends retained nonnegative depths.
+
+In the CPU smooth-wave refinement test, the second-order mean depth
+difference fell from 1.23e-3 m (40 vs. 80 cells) to 4.23e-4 m (80 vs.
+160 cells). Each comparison averages adjacent fine cells onto the coarse
+grid. These values measure self-convergence on this synthetic case.
+The Phase 2 analytic benchmarks and site verification are pending.

@@ -8,11 +8,10 @@ import {
   valueAt,
   type SolverOptions,
 } from "../core/scenario";
-import { hllc, type Flux, type FluxState } from "./flux";
+import { hydrostaticFlux, inletFlux, type Flux, type FaceCell } from "./flux";
+import { secondOrderStep } from "./second-order";
 
-interface Cell extends FluxState {
-  z: number;
-}
+type Cell = FaceCell;
 
 export class ReferenceSolver implements Solver {
   time = 0;
@@ -73,6 +72,11 @@ export class ReferenceSolver implements Solver {
       throw new RangeError(
         "Step crosses a forcing change; use advance or split the step",
       );
+    if (this.options.order === 2) {
+      secondOrderStep(this.grid, this.current, this.options, this.time, dt);
+      this.time += dt;
+      return;
+    }
     const { nx, ny, dx, dy } = this.grid;
     const { gravity: g, dryThreshold: dry } = this.options;
     const { h, hu, hv, z } = this.current;
@@ -110,47 +114,36 @@ export class ReferenceSolver implements Solver {
       position: number,
     ): void => {
       const inside = li < 0 ? ri : li;
-      const interior = cell(inside, axis);
       const boundary = edge ? boundaryAt(this.options, edge, position) : null;
       const spacing = axis === "x" ? dx : dy;
       if (boundary?.type === "inflow") {
+        const interior = cell(inside, axis);
         const width = axis === "x" ? dy : dx;
         const q =
           valueAt(boundary.hydrograph, this.time) /
           ((boundary.end - boundary.start) * width);
-        const signedQ = li < 0 ? q : -q;
-        const inletDepth = Math.max(interior.h, Math.cbrt((q * q) / g), dry);
-        const flux: Flux = [
-          signedQ,
-          (q * q) / inletDepth + 0.5 * g * interior.h * interior.h,
-          0,
-        ];
+        const flux = inletFlux(q, interior.h, li < 0, g, dry);
         add(inside, axis, flux, li < 0 ? dt / spacing : -dt / spacing, 0);
         return;
       }
-      const ghost = {
-        ...interior,
-        normal: boundary?.type === "wall" ? -interior.normal : interior.normal,
-      };
-      const left = li < 0 ? ghost : cell(li, axis),
-        right = ri < 0 ? ghost : cell(ri, axis);
-      const bed = Math.max(left.z, right.z);
-      const hl = Math.max(0, left.h - (bed - left.z)),
-        hr = Math.max(0, right.h - (bed - right.z));
-      const reconstruct = (c: Cell, depth: number): FluxState => ({
-        h: depth,
-        normal: c.h > dry ? (c.normal * depth) / c.h : 0,
-        transverse: c.h > dry ? (c.transverse * depth) / c.h : 0,
-      });
-      const flux = hllc(reconstruct(left, hl), reconstruct(right, hr), g, dry);
-      add(li, axis, flux, -dt / spacing, 0.5 * g * (left.h * left.h - hl * hl));
-      add(
-        ri,
-        axis,
-        flux,
-        dt / spacing,
-        0.5 * g * (right.h * right.h - hr * hr),
+      const interior = edge ? cell(inside, axis) : null;
+      const ghost = interior
+        ? {
+            ...interior,
+            normal:
+              boundary?.type === "wall" ? -interior.normal : interior.normal,
+          }
+        : null;
+      const left = li < 0 ? ghost! : cell(li, axis);
+      const right = ri < 0 ? ghost! : cell(ri, axis);
+      const { flux, leftCorrection, rightCorrection } = hydrostaticFlux(
+        left,
+        right,
+        g,
+        dry,
       );
+      add(li, axis, flux, -dt / spacing, leftCorrection);
+      add(ri, axis, flux, dt / spacing, rightCorrection);
     };
     for (let y = 0; y < ny; y++)
       for (let x = 0; x <= nx; x++)

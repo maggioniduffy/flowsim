@@ -10,6 +10,8 @@ import {
 } from "../core/scenario";
 import stepShader from "./solver.wgsl?raw";
 import reduceShader from "./reduce.wgsl?raw";
+import secondShader from "./second-order.wgsl?raw";
+import commonShader from "./common.wgsl?raw";
 
 /** Float32 first-order finite-volume implementation. Calls are serialized in submission order. */
 export class GpuSolver {
@@ -27,6 +29,8 @@ export class GpuSolver {
     private readonly params: GPUBuffer,
     private readonly stepPipeline: GPUComputePipeline,
     private readonly reducePipeline: GPUComputePipeline,
+    private readonly secondPipelines: GPUComputePipeline[] | undefined,
+    private readonly draining: GPUBuffer | undefined,
     private readonly bed: Float64Array,
   ) {
     void device.lost.then((info) => {
@@ -77,6 +81,19 @@ export class GpuSolver {
             GPUBufferUsage.COPY_SRC,
         ),
       ];
+      if (normalized.order === 2)
+        states.push(
+          buffer(
+            bytes,
+            GPUBufferUsage.STORAGE |
+              GPUBufferUsage.COPY_DST |
+              GPUBufferUsage.COPY_SRC,
+          ),
+        );
+      const draining =
+        normalized.order === 2
+          ? buffer(grid.nx * grid.ny * 4, GPUBufferUsage.STORAGE)
+          : undefined;
       const auxiliary = buffer(
         bytes,
         GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
@@ -104,7 +121,9 @@ export class GpuSolver {
       const stepPipeline = await device.createComputePipelineAsync({
         layout: "auto",
         compute: {
-          module: device.createShaderModule({ code: stepShader }),
+          module: device.createShaderModule({
+            code: commonShader + stepShader,
+          }),
           entryPoint: "step",
         },
       });
@@ -115,6 +134,20 @@ export class GpuSolver {
           entryPoint: "main",
         },
       });
+      let secondPipelines: GPUComputePipeline[] | undefined;
+      if (normalized.order === 2) {
+        const module = device.createShaderModule({
+          code: commonShader + secondShader,
+        });
+        secondPipelines = await Promise.all(
+          ["friction", "rk1", "rk2", "drain"].map((entryPoint) =>
+            device.createComputePipelineAsync({
+              layout: "auto",
+              compute: { module, entryPoint },
+            }),
+          ),
+        );
+      }
       const error = await device.popErrorScope();
       scopeOpen = false;
       if (error) throw new Error(`GPU initialization failed: ${error.message}`);
@@ -127,6 +160,8 @@ export class GpuSolver {
         params,
         stepPipeline,
         reducePipeline,
+        secondPipelines,
+        draining,
         Float64Array.from(state.z, Math.fround),
       );
     } catch (error) {
@@ -180,25 +215,71 @@ export class GpuSolver {
         }
       });
       this.device.queue.writeBuffer(this.params, 0, raw);
-      const group = this.device.createBindGroup({
-        layout: this.stepPipeline.getBindGroupLayout(0),
-        entries: [
-          { binding: 0, resource: { buffer: this.states[this.current] } },
-          { binding: 1, resource: { buffer: this.states[1 - this.current] } },
-          { binding: 2, resource: { buffer: this.auxiliary } },
-          { binding: 3, resource: { buffer: this.params } },
-        ],
-      });
       const encoder = this.device.createCommandEncoder();
-      const pass = encoder.beginComputePass();
-      pass.setPipeline(this.stepPipeline);
-      pass.setBindGroup(0, group);
-      pass.dispatchWorkgroups(Math.ceil((this.grid.nx * this.grid.ny) / 64));
-      pass.end();
+      let next: number;
+      if (this.secondPipelines) {
+        const original = this.current;
+        const work = (original + 1) % 3;
+        const stage = (original + 2) % 3;
+        const dispatch = (
+          pipeline: GPUComputePipeline,
+          input: number,
+          output: number,
+          base?: number,
+        ) => {
+          const entries: GPUBindGroupEntry[] = [
+            { binding: 0, resource: { buffer: this.states[input] } },
+            { binding: 2, resource: { buffer: this.auxiliary } },
+            { binding: 3, resource: { buffer: this.params } },
+          ];
+          if (pipeline !== this.secondPipelines![3]) entries.push({ binding: 1, resource: { buffer: this.states[output] } });
+          if (pipeline !== this.secondPipelines![0])
+            entries.push({ binding: 5, resource: { buffer: this.draining! } });
+          if (base !== undefined)
+            entries.push({
+              binding: 4,
+              resource: { buffer: this.states[base] },
+            });
+          const group = this.device.createBindGroup({
+            layout: pipeline.getBindGroupLayout(0),
+            entries,
+          });
+          const pass = encoder.beginComputePass();
+          pass.setPipeline(pipeline);
+          pass.setBindGroup(0, group);
+          pass.dispatchWorkgroups(
+            Math.ceil((this.grid.nx * this.grid.ny) / 64),
+          );
+          pass.end();
+        };
+        dispatch(this.secondPipelines[0], original, work);
+        dispatch(this.secondPipelines[3], work, stage);
+        dispatch(this.secondPipelines[1], work, stage);
+        dispatch(this.secondPipelines[3], stage, original);
+        dispatch(this.secondPipelines[2], stage, original, work);
+        dispatch(this.secondPipelines[0], original, stage);
+        next = stage;
+      } else {
+        next = 1 - this.current;
+        const group = this.device.createBindGroup({
+          layout: this.stepPipeline.getBindGroupLayout(0),
+          entries: [
+            { binding: 0, resource: { buffer: this.states[this.current] } },
+            { binding: 1, resource: { buffer: this.states[next] } },
+            { binding: 2, resource: { buffer: this.auxiliary } },
+            { binding: 3, resource: { buffer: this.params } },
+          ],
+        });
+        const pass = encoder.beginComputePass();
+        pass.setPipeline(this.stepPipeline);
+        pass.setBindGroup(0, group);
+        pass.dispatchWorkgroups(Math.ceil((this.grid.nx * this.grid.ny) / 64));
+        pass.end();
+      }
       this.device.queue.submit([encoder.finish()]);
       await this.device.queue.onSubmittedWorkDone();
       if (this.failure) throw this.failure;
-      this.current = 1 - this.current;
+      this.current = next;
       this.elapsed += part;
       remaining -= part;
     }
@@ -337,6 +418,7 @@ export class GpuSolver {
     void this.pending.finally(() => {
       for (const b of [...this.states, this.auxiliary, this.params])
         b.destroy();
+      this.draining?.destroy();
     });
   }
 }

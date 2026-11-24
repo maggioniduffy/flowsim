@@ -20,6 +20,7 @@ export interface Rain {
   factors?: Float64Array;
 }
 export interface SolverOptions {
+  order?: 1 | 2;
   gravity?: number;
   dryThreshold?: number;
   cfl?: number;
@@ -28,6 +29,7 @@ export interface SolverOptions {
   boundaries?: Partial<Record<Edge, Boundary>>;
 }
 export interface NormalizedOptions {
+  order: 1 | 2;
   gravity: number;
   dryThreshold: number;
   cfl: number;
@@ -84,6 +86,8 @@ export function normalizeOptions(
         throw new RangeError(`Invalid ${key} value`);
     }
   }
+  const order = options.order ?? 1;
+  if (order !== 1 && order !== 2) throw new RangeError("order must be 1 or 2");
   const gravity = options.gravity ?? 9.81;
   const dryThreshold = options.dryThreshold ?? 1e-6;
   const cfl = options.cfl ?? 0.5;
@@ -139,6 +143,7 @@ export function normalizeOptions(
     ? rain.factors.reduce((max, factor) => Math.max(max, factor), 0)
     : 1;
   return {
+    order,
     gravity,
     dryThreshold,
     cfl,

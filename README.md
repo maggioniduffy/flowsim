@@ -6,7 +6,7 @@ WebGPU, con un solver de referencia en CPU para verificación.
 *An original 2D shallow-water flood solver that runs in the browser on
 WebGPU, with a CPU TypeScript reference solver for checking.*
 
-> **Estado / Status:** fase 1, solver de primer orden en CPU y WebGPU.
+> **Estado / Status:** fase 1, solver de primer y segundo orden en CPU y WebGPU.
 > La verificación con soluciones analíticas corresponde a la fase 2. Ver [plan.md](plan.md).
 >
 > **Aviso:** Modelo verificado con casos de referencia; sin verificar para
@@ -41,11 +41,13 @@ The status page reports the WebGPU smoke check or CPU fallback. Playwright
 also runs the hydraulic solver on synthetic grids and compares the GPU
 readback with the CPU reference.
 
-## First-order solver
+## Solver orders
 
 The CPU solver takes a regular grid (spacing in metres), a state, and
-optional forcing and boundary conditions. This example advances a synthetic
-dam break by one second using adaptive time steps.
+optional forcing and boundary conditions. Both backends default to first
+order. Pass `{ order: 2 }` to select MUSCL reconstruction and SSP-RK2 time
+integration. This example advances a synthetic dam break by one second
+using adaptive time steps.
 
 ```ts
 import { createState, totalVolume } from "./src/core/grid";
@@ -56,7 +58,7 @@ const state = createState(grid);
 for (let i = 0; i < state.h.length; i++) {
   state.h[i] = i % grid.nx < 20 ? 1 : 0;
 }
-const solver = new ReferenceSolver(grid, state);
+const solver = new ReferenceSolver(grid, state, { order: 2 });
 solver.advance(1);
 const volume = totalVolume(solver.state(), grid); // cubic metres
 ```
