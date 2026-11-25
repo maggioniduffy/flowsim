@@ -326,3 +326,65 @@ export async function runSolverComparison() {
   }
   return { scenarios: results, advance, orderDifference, wetDry };
 }
+
+export async function runDatumRegressions() {
+  const acquired = await initGpu();
+  if (!acquired.ok) return { skipReason: `${acquired.reason}: ${String(acquired.detail)}`, lakes: [], comparisons: [] };
+  const small: Grid = { nx: 16, ny: 8, dx: 1, dy: 1 };
+  const lakes: { name: string; order: number; discharge: number; depthError: number; bedError: number }[] = [];
+  const comparisons: { order: number; h: number; hu: number; hv: number; relativeL1: number }[] = [];
+  try {
+    for (const kind of ["lake1000", "lake3500", "valley"] as const) {
+      const initial = createState(small);
+      // Synthetic test offsets and relief, not site data (sin verificar).
+      const datum = kind === "lake3500" ? 3500 : 1000;
+      for (let row = 0; row < small.ny; row++) for (let col = 0; col < small.nx; col++) {
+        const i = row * small.nx + col;
+        const x = col + 0.5 - small.nx / 2, y = row + 0.5 - small.ny / 2;
+        const bed = kind === "valley" ? 200 * (y / 3.5) ** 2 : Math.max(0, 1.5 - 0.2 * Math.hypot(x, y));
+        const stage = kind === "valley" ? 20 : 1;
+        initial.z[i] = datum + bed;
+        initial.h[i] = Math.max(0, stage - bed);
+      }
+      for (const order of [1, 2] as const) {
+        const gpu = await GpuSolver.create(acquired.device, small, initial, { order });
+        try {
+          for (let i = 0; i < 100; i++) await gpu.step(0.025);
+          const actual = await gpu.readState();
+          let discharge = 0, depthError = 0, bedError = 0;
+          for (let i = 0; i < actual.h.length; i++) {
+            discharge = Math.max(discharge, Math.hypot(actual.hu[i], actual.hv[i]));
+            depthError = Math.max(depthError, Math.abs(actual.h[i] - initial.h[i]));
+            bedError = Math.max(bedError, Math.abs(actual.z[i] - initial.z[i]));
+          }
+          lakes.push({ name: kind, order, discharge, depthError, bedError });
+        } finally { gpu.destroy(); }
+      }
+    }
+    // Existing smooth moving-water scenario on a small grid, shifted by a synthetic 1000 m.
+    const initial = createState(small);
+    for (let y = 0; y < small.ny; y++) for (let x = 0; x < small.nx; x++) {
+      const i = y * small.nx + x;
+      scenarios[0].initial(initial, x, y, i);
+      initial.z[i] += 1000;
+    }
+    for (const order of [1, 2] as const) {
+      const cpu = new ReferenceSolver(small, initial, { order });
+      const gpu = await GpuSolver.create(acquired.device, small, initial, { order });
+      try {
+        for (const dt of steps) { cpu.step(dt); await gpu.step(dt); }
+        const reference = cpu.state(), actual = await gpu.readState();
+        const errors = { order, h: 0, hu: 0, hv: 0, relativeL1: 0 };
+        let difference = 0, magnitude = 0;
+        for (const field of ["h", "hu", "hv"] as const) for (let i = 0; i < reference.h.length; i++) {
+          const d = Math.abs(actual[field][i] - reference[field][i]);
+          errors[field] = Math.max(errors[field], d);
+          if (field === "h") { difference += d; magnitude += Math.abs(reference.h[i]); }
+        }
+        errors.relativeL1 = difference / magnitude;
+        comparisons.push(errors);
+      } finally { gpu.destroy(); }
+    }
+  } finally { acquired.device.destroy(); }
+  return { lakes, comparisons, skipReason: undefined };
+}
