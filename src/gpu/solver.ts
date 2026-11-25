@@ -13,6 +13,7 @@ import stepShader from "./solver.wgsl?raw";
 import reduceShader from "./reduce.wgsl?raw";
 import secondShader from "./second-order.wgsl?raw";
 import commonShader from "./common.wgsl?raw";
+import envelopeShader from "./envelope.wgsl?raw";
 
 /** Float32 first-order finite-volume implementation. Calls are serialized in submission order. */
 export class GpuSolver {
@@ -21,6 +22,7 @@ export class GpuSolver {
   private destroyed = false;
   private failure: Error | undefined;
   private pending: Promise<unknown> = Promise.resolve();
+  private envelope: { buffer: GPUBuffer; params: GPUBuffer; update: GPUComputePipeline } | undefined;
   private constructor(
     private readonly device: GPUDevice,
     private readonly grid: Grid,
@@ -284,6 +286,7 @@ export class GpuSolver {
         pass.dispatchWorkgroups(Math.ceil((this.grid.nx * this.grid.ny) / 64));
         pass.end();
       }
+      if (this.envelope) this.dispatchEnvelope(encoder, this.envelope.update, next, this.elapsed + part, this.envelope);
       this.device.queue.submit([encoder.finish()]);
       await this.device.queue.onSubmittedWorkDone();
       if (this.failure) throw this.failure;
@@ -381,6 +384,75 @@ export class GpuSolver {
       }
     });
   }
+  private dispatchEnvelope(
+    encoder: GPUCommandEncoder, pipeline: GPUComputePipeline, state: number, time: number,
+    envelope: { buffer: GPUBuffer; params: GPUBuffer },
+  ): void {
+    const raw = new ArrayBuffer(16);
+    const u = new Uint32Array(raw), f = new Float32Array(raw);
+    u[0] = this.grid.nx; u[1] = this.grid.ny;
+    f[2] = this.options.dryThreshold;
+    // f32 time has approximately 1e-7 relative error, adequate for tMaxH display.
+    f[3] = time;
+    this.device.queue.writeBuffer(envelope.params, 0, raw);
+    const group = this.device.createBindGroup({
+      layout: pipeline.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: { buffer: this.states[state] } },
+        { binding: 1, resource: { buffer: envelope.buffer } },
+        { binding: 2, resource: { buffer: envelope.params } },
+      ],
+    });
+    const pass = encoder.beginComputePass();
+    pass.setPipeline(pipeline); pass.setBindGroup(0, group);
+    pass.dispatchWorkgroups(Math.ceil(this.grid.nx * this.grid.ny / 64));
+    pass.end();
+  }
+  enableEnvelope(): Promise<void> {
+    return this.serial(async () => {
+      if (this.envelope) return;
+      const buffer = this.device.createBuffer({ size: this.grid.nx * this.grid.ny * 16,
+        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
+      let params: GPUBuffer | undefined;
+      try {
+        params = this.device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+        const module = this.device.createShaderModule({ code: envelopeShader });
+        const [initialize, update] = await Promise.all(["initialize", "update"].map((entryPoint) =>
+          this.device.createComputePipelineAsync({ layout: "auto", compute: { module, entryPoint } })));
+        const envelope = { buffer, params, update };
+        const encoder = this.device.createCommandEncoder();
+        this.dispatchEnvelope(encoder, initialize, this.current, this.elapsed, envelope);
+        this.device.queue.submit([encoder.finish()]);
+        await this.device.queue.onSubmittedWorkDone();
+        if (this.failure) throw this.failure;
+        this.envelope = envelope;
+      } catch (error) {
+        buffer.destroy(); params?.destroy(); throw error;
+      }
+    });
+  }
+  readEnvelope(): Promise<{ maxH: Float32Array; maxSpeed: Float32Array; maxUnitQ: Float32Array; tMaxH: Float32Array }> {
+    return this.serial(async () => {
+      if (!this.envelope) throw new Error("GPU envelope is not enabled");
+      const n = this.grid.nx * this.grid.ny, bytes = n * 16;
+      const read = this.device.createBuffer({ size: bytes, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+      try {
+        const encoder = this.device.createCommandEncoder();
+        encoder.copyBufferToBuffer(this.envelope.buffer, 0, read, 0, bytes);
+        this.device.queue.submit([encoder.finish()]);
+        await read.mapAsync(GPUMapMode.READ);
+        const packed = new Float32Array(read.getMappedRange());
+        const result = { maxH: new Float32Array(n), maxSpeed: new Float32Array(n), maxUnitQ: new Float32Array(n), tMaxH: new Float32Array(n) };
+        for (let i = 0; i < n; i++) {
+          result.maxH[i] = packed[4 * i]; result.maxSpeed[i] = packed[4 * i + 1];
+          result.maxUnitQ[i] = packed[4 * i + 2]; result.tMaxH[i] = packed[4 * i + 3];
+        }
+        read.unmap();
+        if (this.failure) throw this.failure;
+        return result;
+      } finally { read.destroy(); }
+    });
+  }
   readState(): Promise<State> {
     return this.serial(async () => {
       const bytes = this.grid.nx * this.grid.ny * 16;
@@ -427,6 +499,8 @@ export class GpuSolver {
       for (const b of [...this.states, this.auxiliary, this.params])
         b.destroy();
       this.draining?.destroy();
+      this.envelope?.buffer.destroy();
+      this.envelope?.params.destroy();
     });
   }
 }

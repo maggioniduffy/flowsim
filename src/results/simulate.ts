@@ -29,7 +29,7 @@ export async function simulate(built: BuiltScenario, opts: SimulateOptions): Pro
   const state: State = { z: built.state.z.slice(), h: built.state.h.slice(), hu: built.state.hu.slice(), hv: built.state.hv.slice() };
   const normalized = normalizeOptions(built.grid, state, built.options);
   const n = state.h.length;
-  const envelope = { maxH: new Float32Array(n), maxSpeed: new Float32Array(n), maxUnitQ: new Float32Array(n), tMaxH: new Float32Array(n) };
+  let envelope = { maxH: new Float32Array(n), maxSpeed: new Float32Array(n), maxUnitQ: new Float32Array(n), tMaxH: new Float32Array(n) };
   // Compare in full precision so rounding the exported arrays cannot move a maximum.
   const maxima = new Float64Array(n); maxima.fill(-Infinity);
   const speedMax = new Float64Array(n), qMax = new Float64Array(n);
@@ -50,20 +50,25 @@ export async function simulate(built: BuiltScenario, opts: SimulateOptions): Pro
   let current = state, time = 0, steps = 0, lastYield = performance.now();
   const save = () => frames.push({ h: Float32Array.from(current.h), hu: Float32Array.from(current.hu), hv: Float32Array.from(current.hv) });
   try {
-    checkAbort(); update(current, 0); save(); opts.onProgress?.(0, until);
+    checkAbort();
+    if (solver instanceof GpuSolver) await solver.enableEnvelope();
+    else update(current, 0);
+    save(); opts.onProgress?.(0, until);
     for (const target of times.slice(1)) {
       while (time < target) {
         checkAbort();
         const dt = clipToForcing(normalized, time, await solver.stableDt(target - time));
         if (!(dt > 0) || time + dt === time) throw new Error("Time step did not advance");
         await solver.step(dt); time += dt; steps++;
-        current = solver instanceof ReferenceSolver ? solver.state() : await solver.readState();
-        update(current, time); opts.onProgress?.(time, until);
+        if (solver instanceof ReferenceSolver) { current = solver.state(); update(current, time); }
+        opts.onProgress?.(time, until);
         if (performance.now() - lastYield >= 50) { await new Promise((r) => setTimeout(r, 0)); lastYield = performance.now(); }
       }
+      if (solver instanceof GpuSolver) current = await solver.readState();
       save();
     }
     checkAbort();
+    if (solver instanceof GpuSolver) envelope = await solver.readEnvelope();
     return { backend: opts.backend, times, frames, envelope, steps, snapshotIntervalS: effective, intervalGrown: multiplier > 1 };
   } finally { if (solver instanceof GpuSolver) solver.destroy(); }
 }

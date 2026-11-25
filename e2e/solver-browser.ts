@@ -431,3 +431,48 @@ export async function runManningComparison() {
   } finally { acquired.device.destroy(); }
   return { comparisons, skipReason: undefined };
 }
+
+export async function runEnvelopeComparison() {
+  const acquired = await initGpu();
+  if (!acquired.ok) return { skipReason: `${acquired.reason}: ${String(acquired.detail)}`, maxH: 0, maxUnitQ: 0, maxSpeed: 0, tMaxH: 0 };
+  const small: Grid = { nx: 8, ny: 6, dx: 1, dy: 1 };
+  const initial = createState(small);
+  for (let i = 0; i < initial.h.length; i++) {
+    initial.h[i] = 0.02 + 0.001 * (i % small.nx);
+    initial.hu[i] = 0.001;
+  }
+  const options: SolverOptions = { rain: { series: [{ time: 0, value: 0.001 }], factors: Float64Array.from(initial.h, (_, i) => 0.5 + (i % 5) * 0.2) } };
+  const cpu = new ReferenceSolver(small, structuredClone(initial), options);
+  const gpu = await GpuSolver.create(acquired.device, small, initial, options);
+  const maxH = initial.h.slice(), maxSpeed = new Float64Array(initial.h.length), maxQ = new Float64Array(initial.h.length), times = new Float64Array(initial.h.length);
+  const update = () => {
+    const state = cpu.state();
+    for (let i = 0; i < maxH.length; i++) {
+      const q = Math.hypot(state.hu[i], state.hv[i]);
+      if (state.h[i] > maxH[i]) { maxH[i] = state.h[i]; times[i] = cpu.time; }
+      maxQ[i] = Math.max(maxQ[i], q);
+      maxSpeed[i] = Math.max(maxSpeed[i], state.h[i] > 1e-6 ? q / state.h[i] : 0);
+    }
+  };
+  try {
+    update();
+    await gpu.enableEnvelope();
+    while (cpu.time < 1) {
+      const dt = cpu.stableDt(Math.min(0.05, 1 - cpu.time));
+      cpu.step(dt); update(); await gpu.step(dt);
+    }
+    const actual = await gpu.readEnvelope();
+    const errors = { maxH: 0, maxUnitQ: 0, maxSpeed: 0, tMaxH: 0 };
+    for (let i = 0; i < maxH.length; i++) {
+      if (maxH[i] > 0.01) {
+        errors.maxH = Math.max(errors.maxH, Math.abs(maxH[i] - actual.maxH[i]));
+        errors.maxUnitQ = Math.max(errors.maxUnitQ, Math.abs(maxQ[i] - actual.maxUnitQ[i]));
+        errors.maxSpeed = Math.max(errors.maxSpeed, Math.abs(maxSpeed[i] - actual.maxSpeed[i]));
+        // Exclude cells whose maximum barely changed: near ties make its time unstable.
+        if (maxH[i] - initial.h[i] > 1e-4)
+          errors.tMaxH = Math.max(errors.tMaxH, Math.abs(times[i] - actual.tMaxH[i]));
+      }
+    }
+    return { ...errors, skipReason: undefined };
+  } finally { gpu.destroy(); acquired.device.destroy(); }
+}

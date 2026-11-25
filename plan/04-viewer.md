@@ -50,7 +50,7 @@ State: **en curso** (started 2026-11-25)
 | # | Slice | Specs | Route | Status | Commit |
 |---|-------|-------|-------|--------|--------|
 | 1 | Results core: simulate, envelope, point/section sampling, geo | S1–S4 | Codex | done | see log L3 |
-| 2 | GPU envelope kernel and state-buffer accessor | S2 | Codex + verifier | pending | |
+| 2 | GPU envelope kernel (`enableEnvelope`/`readEnvelope`) | S2 | Codex + verifier | done | see log L4 |
 | 3 | Synthetic demo scenario and file loaders | S6 | Codex | pending | |
 | 4 | Viewer page: map, hillshade, notice, provenance, i18n | S1, S5–S7 | Codex + verifier (deps) | pending | |
 | 5 | Playback timeline and envelope views | S1, S2, S8 | Codex | pending | |
@@ -75,3 +75,13 @@ State: **en curso** (started 2026-11-25)
   RED (modules missing) then GREEN; envelope equals a brute-force per-step
   max; unit suite 177 tests, lint and typecheck green. GPU path untested
   until slice 2.
+- L4 (2026-11-25): slice 2 done. Instead of exposing the raw state
+  buffer, `GpuSolver` gains `enableEnvelope()` / `readEnvelope()`:
+  `src/gpu/envelope.wgsl` runs in the same submission as each step (order
+  1 and 2, `step` and `advance`), with the CPU envelope rule; time is f32
+  (~1e-7 relative). `simulate` on GPU reads state only at frame times and
+  the envelope once at the end. Evidence: e2e "GPU envelope agrees with the
+  CPU solver" (8 × 6 rain case, identical steps; asserts max h and max
+  h·|u| within 1e-4; speed only checked finite); results from CI. Unit
+  suite 177, lint, typecheck green. Risk item 3 (shared solver class,
+  additive API): independent read-only review by DeepSeek.

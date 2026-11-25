@@ -111,3 +111,17 @@ test("GPU agrees with CPU for variable Manning fields", async ({ page }) => {
     expect(comparison.relativeL1).toBeLessThanOrEqual(1e-4);
   }
 });
+
+test("GPU envelope agrees with the CPU solver", async ({ page }) => {
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const path = "/e2e/solver-browser.ts";
+    const helper = await import(/* @vite-ignore */ path);
+    return helper.runEnvelopeComparison();
+  });
+  if (result.skipReason) test.skip(true, `WebGPU acquisition unavailable: ${result.skipReason}`);
+  console.log(`Envelope comparison: ${JSON.stringify(result)}`);
+  expect(result.maxH).toBeLessThanOrEqual(1e-4);
+  expect(result.maxUnitQ).toBeLessThanOrEqual(1e-4);
+  expect(Number.isFinite(result.maxSpeed)).toBe(true);
+});
