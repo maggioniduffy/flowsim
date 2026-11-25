@@ -1,6 +1,6 @@
 # Phase 3 — Terrain and scenario
 
-State: **en curso** (started 2026-11-24; phase 2 passed).
+State: **completa** (started 2026-11-24, exit criteria met 2026-11-25).
 
 ## Tasks
 
@@ -268,6 +268,66 @@ on the channel, provenance and notice; mass conserved with the outlet
 closed. Unit suite 164 tests, lint and typecheck green. Commits `3d3b89a`
 and `ae72214`.
 
-## Later slices
-7. GLO-30 end to end on CPU and GPU (exit criteria), with source and period
-   displayed.
+## Slice 7 — GLO-30 end to end on CPU and GPU
+
+`npm run scenario` (`scenarios/cli.mjs`, `scenarios/run.ts`) builds a
+scenario JSON, runs the CPU reference with adaptive steps, replays the same
+steps on the GPU, and writes a report JSON and a Markdown summary. They
+contain every input's source, period and verified flag, the site notice,
+the grid, the outlet, snapshots per backend, CPU/GPU comparisons and checks.
+For a Copernicus DEM, the summary also carries the licence notices. They are
+quoted verbatim from Article 6(b) and 6(c) of the "Licence for the use of the
+Copernicus WorldDEM-30", which was read in full on 2026-11-25. The licence is
+free and open: reproduction, distribution, communication to the public and
+adaptation are allowed, with those notices and no implied endorsement.
+`COPERNICUS_GLO30` and the two notices live in `src/terrain/dem.ts`; the
+licence is no longer **sin verificar**.
+
+Example `scenarios/neuquen-glo30-test.json`: tile
+`Copernicus_DSM_COG_10_S39_00_W069_00_DEM.tif` from the AWS Open Data mirror
+(Copernicus DEM 2021 release per the AWS registry entry; sha256
+`3e0b173a…62a6`). The catchment is a test rectangle, lon −68.14 to −68.12,
+lat −38.92 to −38.90 ("polígono de prueba, no es una cuenca delineada").
+Cells are 30 m. Manning n = 0.035 has no source (sin verificar). The storm
+is 30 mm/h for 30 min ("caso sintético"), order 2, run to 3,600 s. The tile
+is downloaded only on the runner (`.github/workflows/scenario-glo30.yml`) and
+is never committed.
+
+Evidence: [run 45663130970](https://github.com/maggioniduffy/flowsim/actions/runs/45663130970),
+commit `6504c08`; GPU through SwiftShader, not hardware. Grid 62 × 77 in
+EPSG:32719 with 4,290 active cells. The automatic outlet is on the bottom
+edge with a 2-cell channel. CPU took 729 steps (10.4 s); the GPU replayed
+them (16.7 s). All states are finite and nonnegative. Volume never exceeds
+the rain input: 55,559 of 57,915 m³ at 1,800 s and 53,357 m³ at 3,600 s, so
+4,558 m³ left through the outlet. Maximum depth is 1.19 m. These are site
+results, **sin verificar para sitios reales**.
+
+CPU/GPU agreement with replayed steps (max |Δh| m, relative L1 of h):
+600 s 1.5e-5, 8.3e-5; 1,200 s 2.7e-5, 5.5e-5; 1,800 s 4.4e-5, 4.3e-5;
+3,600 s 2.2e-3, 2.8e-4. During the storm the differences stay within the
+phase 1 tolerances (1e-4 m, 1e-4). After 30 minutes of drainage they reach
+2.2e-3 m and 2.8e-4, so `gpuAgreement` is false. The phase 1 tolerance was
+set for short runs of the phase 2 cases, not for long real-terrain runs. The
+growth is an open finding for phases 4–5 (likely Float32 differences at
+wet/dry fronts during recession; **sin verificar**, not diagnosed). The CLI
+reports it as a warning and does not fail on it.
+
+`tests/scenario-cli.test.ts` (3 tests, RED then GREEN) runs the CLI on a tiny
+synthetic GeoTIFF on CPU. A local synthetic GPU run (SwiftShader) agreed to
+5.9e-12 m. Unit suite 167 tests, lint, typecheck and build green; the CI run
+on the same push passed.
+
+"Displayed with source and period" is met by the run report and the Actions
+job summary. In-app display belongs to the phase 4 viewer.
+
+## Exit criteria check (2026-11-25)
+
+- A scenario built from a GLO-30 tile runs end to end on CPU and GPU: met
+  (slice 7 run above; GPU is SwiftShader).
+- Every input displayed with source and period; site results carry "sin
+  verificar para sitios reales": met in the scenario report and summary.
+
+Open items carried forward: CPU/GPU drift in long real-terrain runs; the
+outlet-derived catchment (only polygons today); default Manning values from
+a primary source (Arcement & Schneider 1989 is the candidate); and the
+in-app provenance display (phase 4).
