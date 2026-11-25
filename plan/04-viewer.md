@@ -52,7 +52,7 @@ State: **en curso** (started 2026-11-25)
 | 1 | Results core: simulate, envelope, point/section sampling, geo | S1–S4 | Codex | done | see log L3 |
 | 2 | GPU envelope kernel (`enableEnvelope`/`readEnvelope`) | S2 | Codex + verifier | done | see log L4 |
 | 3 | Synthetic demo scenario and file loaders | S6 | Codex | done | see log L5 |
-| 4 | Viewer page: map, hillshade, notice, provenance, i18n | S1, S5–S7 | Codex + verifier (deps) | pending | |
+| 4 | Viewer page: map, hillshade, notice, provenance, i18n | S1, S5–S7 | Codex + verifier (deps) | done (review fixes in 5) | see log L6 |
 | 5 | Playback timeline and envelope views | S1, S2, S8 | Codex | pending | |
 | 6 | Point series and cross-section tools | S3, S4, S8 | Codex | pending | |
 | 7 | Design review, docs, exit criteria | S5–S8 | Opus | pending | |
@@ -99,3 +99,22 @@ State: **en curso** (started 2026-11-25)
   indicar" for empty periods. Evidence: `tests/demo-scenario.test.ts`,
   `tests/results-load.test.ts`, RED then GREEN; the demo drains after the
   storm on CPU. Unit suite 182 tests.
+- L6 (2026-11-25): slice 4 done. Dependencies `@deck.gl/core`, `layers`,
+  `geo-layers` pinned to 9.4.1 (host's resolved version; MIT; all
+  transitive licences permissive). `npm audit`: new high advisory in
+  `image-size` (ICNS parser DoS, GHSA-w3rx-r6r6-pgpr) via geo-layers; only
+  reached when CARTO tiles are decoded; no fix without a deck.gl downgrade;
+  accepted and noted. The pre-existing critical `tinypool` advisory is a
+  vitest dev dependency. Route `/viewer` (lazy chunk 1,077 kB, 305 kB
+  gzip), persistent `Deck` (vanilla), CARTO only with `VITE_CARTO_KEY`,
+  hillshade (Horn 1981, azimuth 315°, altitude 45°), depth of the last
+  frame with the host `--rain-*` ramp, catchment outline, outlet marker,
+  legend with sources, periods and time, fixed notice, provenance panel,
+  demo button and file picker, GPU or CPU backend with progress and
+  cancel. Host tokens added (`--casing`, `--well`, glass, ramps).
+  Evidence: `tests/viewer-{hillshade,colormap}.test.ts` RED then GREEN;
+  `e2e/viewer.spec.ts` (notice, demo run, provenance, language, CPU
+  fallback, 390 px dark). Unit suite 186. Review findings carried into
+  slice 5: hillshade mapped onto the relief ramp inverted (lit slopes
+  dark); catchment and outlet drawn in the reserved accent; dry threshold
+  not taken from `normalizeOptions`; `viewer.ts` too dense to extend.
