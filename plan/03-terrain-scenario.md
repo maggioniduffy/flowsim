@@ -169,9 +169,40 @@ rain keeps inactive cells exactly dry and conserves volume to 1e-9 relative.
 Full unit suite 64 tests, lint, typecheck and build green. Commits `fcf57e4`
 and `a43661e`.
 
+## Slice 4 — Manning map
+
+The solver option `manning` accepts a scalar or a per-cell `Float64Array`
+(length nx·ny, finite, ≥ 0, copied on normalization). `manningAt` in
+`src/core/scenario.ts` gives each cell's n; CPU friction in both orders and
+the GPU aux packing use it (the WGSL already read n per cell).
+`NormalizedOptions.manning` is the scalar or the field's maximum.
+
+`src/terrain/manning.ts` builds fields for a `ClippedTerrain`:
+`constantManning` and `classManning` (a categorical EPSG:4326 raster sampled
+by nearest pixel at active cell centres, since categories must not be
+interpolated, and a `{ class: { n, source } }` table). Inactive cells get 0.
+A class missing from the table, NaN or off-raster in an active cell throws
+with the count. Each value used carries its source and cell count; an empty
+source is `verified: false` ("sin verificar" in the UI).
+
+No built-in literature table: no primary source for default n values has
+been read. Candidate: Arcement & Schneider (1989), USGS Water-Supply Paper
+2339. Until then every n comes from the scenario with its source.
+
+Evidence (caso sintético): `tests/manning.test.ts`, 7 tests, RED (module
+missing) then GREEN. A uniform field gives CPU results identical (`toEqual`)
+to the scalar after 10 steps, orders 1 and 2; higher n on one half lowers
+the discharge there; field validation and copying; class sampling checked
+in both axes against an independent lon/lat lookup. New Playwright case
+"GPU agrees with CPU for variable Manning fields" (16 × 8 checkerboard of
+n = 0.01 / 0.1, orders 1 and 2, SwiftShader, not hardware) within the phase 1
+tolerances (1e-4 m max, 1e-4 relative L1); `e2e/solver.spec.ts` 5 passed.
+Unit suite 71 tests, lint, typecheck and build green. The phase 2 gate was
+not re-run for this change; it runs on CI with the phase-end PR. Commit
+`72f926b`.
+
 ## Later slices
 
-4. Manning map.
 5. Hyetograph JSON.
 6. Scenario JSON v0.
 7. GLO-30 end to end on CPU and GPU (exit criteria), with source and period
