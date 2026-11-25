@@ -37,4 +37,25 @@ synthetic beds raised to realistic elevations ("caso sintético"; the offsets
 are test values, not site claims) and packs the GPU bed relative to a Float64
 vertical datum. Phase 2 tolerances are unchanged.
 
-Evidence: pending.
+Evidence: synthetic cases (sin verificar para sitios reales); GPU measurements
+use Chromium SwiftShader, not hardware. Values below are maxima after 100 steps,
+shown as discharge (m²/s), depth error (m), and bed readback error (m):
+
+| Case | Order | RED | GREEN |
+| --- | --- | --- | --- |
+| +1,000 m lake | 1 | 9.9774e-6, 2.6024e-5, 2.6342e-5 | 2.8436e-7, 2.5729e-8, 0 |
+| +1,000 m lake | 2 | 5.6402e-7, 2.5729e-8, 2.6342e-5 | 3.1386e-7, 2.5729e-8, 0 |
+| +3,500 m lake | 1 | 5.9626e-5, 1.2235e-4, 1.1904e-4 | 2.8436e-7, 2.5729e-8, 0 |
+| +3,500 m lake | 2 | 5.6135e-7, 2.5729e-8, 1.1904e-4 | 3.1386e-7, 2.5729e-8, 0 |
+| 200 m relief valley | 1 | 0, 3.8925e-8, 4.7333e-5 | 0, 3.8925e-8, 0 |
+| 200 m relief valley | 2 | 6.1035e-6, 3.8925e-8, 4.7333e-5 | 0, 3.8925e-8, 0 |
+
+For the shifted moving-water CPU/GPU comparison, RED maximum errors in
+(h, hu, hv) were (2.1061e-5, 2.0904e-5, 1.8086e-5) for order 1 and
+(1.5403e-6, 1.1233e-6, 7.4680e-7) for order 2; depth relative L1 errors
+were 5.5416e-6 and 2.4818e-7. GREEN maxima were (2.4984e-7, 1.4762e-7,
+1.1892e-7) and (3.4482e-7, 2.1173e-7, 2.2564e-7), with depth relative L1
+errors 7.2067e-8 and 9.9248e-8, respectively. These satisfy the existing
+comparison tolerances before and after the change. The CPU datum test passed
+before the change with maximum (h, hu, hv) differences of (6.7057e-14,
+5.1292e-14, 0) and (2.3426e-13, 3.8947e-13, 0) for orders 1 and 2.
