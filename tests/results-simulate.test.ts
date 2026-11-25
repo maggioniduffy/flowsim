@@ -48,3 +48,15 @@ it("grows the interval to fit and honors abort", async () => {
   const controller = new AbortController(); controller.abort();
   await expect(simulate(built, { backend: "cpu", snapshotIntervalS: 1, signal: controller.signal })).rejects.toMatchObject({ name: "AbortError" });
 });
+
+it("keeps frame schedules within capacity and includes the endpoint once", async () => {
+  const built = await fixture();
+  for (const [until, interval, capacity] of [[0.9, 0.3, 2], [1, 0.1, 4], [1, 0.3, 5], [0, 0.2, 1], [2, 3, 2]]) {
+    const result = await simulate(built, { backend: "cpu", until, snapshotIntervalS: interval,
+      maxFrameBytes: built.grid.nx * built.grid.ny * 12 * capacity });
+    expect(result.times.length).toBeLessThanOrEqual(capacity);
+    expect(result.times.at(-1)).toBe(until);
+    expect(result.times.filter(t => t === until)).toHaveLength(1);
+    for (let i = 1; i < result.times.length; i++) expect(result.times[i]).toBeGreaterThan(result.times[i - 1]);
+  }
+});

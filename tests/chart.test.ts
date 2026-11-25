@@ -38,3 +38,11 @@ it('preserves the verification plot attributes', () => {
   expect(nodes(svg, 'polyline').map(n => n.attributes.class)).toEqual(['numeric', 'analytic']);
   expect(nodes(svg, 'polyline')[0].attributes.points).toBe('62.00,170.45 398.00,95.00');
 });
+
+it('renders 300,000 points without exceeding argument limits', () => {
+  vi.stubGlobal('document', { createElement: (tag: string) => new Node(tag),
+    createElementNS: (_ns: string, tag: string) => new Node(tag) });
+  const values: [number, number][] = Array.from({ length: 300_000 }, (_, i) => [i, i]);
+  expect(() => lineChart({ title: 'Large', xLabel: 'x', yLabel: 'y', language: 'en',
+    series: [{ name: 'Values', style: 'water', values }] })).not.toThrow();
+});

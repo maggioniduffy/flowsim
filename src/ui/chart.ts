@@ -25,11 +25,15 @@ export function lineChart(options: ChartOptions): HTMLElement {
   figure.append(caption);
   const svg = svgNode('svg', { viewBox: '0 0 420 220', role: 'img',
     'aria-label': `${title}. ${series.map(s => s.name).join(', ')}.` });
-  const values = series.flatMap(s => s.values);
-  const xs = values.map(v => v[0]).filter(Number.isFinite);
-  const ys = values.filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y)).map(v => v[1]);
-  const minX = xs.length ? Math.min(...xs) : 0, maxX = xs.length ? Math.max(...xs) : 1;
-  const minY = ys.length ? Math.min(...ys) : 0, maxY = ys.length ? Math.max(...ys) : 1;
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const s of series) for (const [x, y] of s.values) {
+    if (Number.isFinite(x)) {
+      minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+      if (Number.isFinite(y)) { minY = Math.min(minY, y); maxY = Math.max(maxY, y); }
+    }
+  }
+  if (minX === Infinity) { minX = 0; maxX = 1; }
+  if (minY === Infinity) { minY = 0; maxY = 1; }
   const rangeY = maxY - minY || Math.max(1, Math.abs(maxY)) * .1;
   const bottom = minY - rangeY * .05, top = maxY + rangeY * .05;
   const x = (v: number) => 62 + 336 * (v - minX) / (maxX - minX || 1);

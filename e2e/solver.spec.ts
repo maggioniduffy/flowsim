@@ -124,4 +124,5 @@ test("GPU envelope agrees with the CPU solver", async ({ page }) => {
   expect(result.maxH).toBeLessThanOrEqual(1e-4);
   expect(result.maxUnitQ).toBeLessThanOrEqual(1e-4);
   expect(Number.isFinite(result.maxSpeed)).toBe(true);
+  expect(result.maxSpeed).toBeLessThanOrEqual(1e-3);
 });

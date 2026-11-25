@@ -164,14 +164,20 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
     }
     if (section.length === 2) {
       const samples = crossSection(result, built, section[0], section[1], frame);
-      const length = samples.at(-1)!.distance;
+      if (samples.length === 0) {
+        const status = element('p', t.outside);
+        status.setAttribute('role', 'status');
+        root.append(status);
+        return;
+      }
+      const length = samples[samples.length - 1].distance;
       const chart = lineChart({ title: t.crossSection, xLabel: t.distance, yLabel: t.elevation, language,
         series: [
           { name: t.bed, style: 'bed', values: samples.map(s => [s.distance, s.bed]) },
           { name: t.surface, style: 'surface', values: samples.map(s => [s.distance, s.surface]) },
           { name: t.maxSurface, style: 'max', values: samples.map(s => [s.distance, s.maxSurface]) },
         ] });
-      chart.append(element('p', `${formatTime(result.times[frame])} · ${t.length}: ${fmt(length)} m · ${t.sampling} ${fmt(samples.length > 1 ? length / (samples.length - 1) : 0)} m · ${provenance}`));
+      chart.append(element('p', `${formatTime(result.times[frame])} · ${t.length}: ${fmt(length)} m · ${t.sampling} ${fmt(samples.length > 1 ? (length - samples[0].distance) / (samples.length - 1) : 0)} m · ${provenance}`));
       root.append(element('h2', t.crossSection), chart);
     }
   }
