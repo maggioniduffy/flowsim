@@ -249,13 +249,19 @@ storm, plus the fixed notice "sin verificar para sitios reales".
 
 Outlet (`src/terrain/outlet.ts`, decision deferred from slice 3): the
 solver is unchanged. `openOutlet` takes the cell containing the given
-outlet point (it must be active), or, when none is given, the lowest active
-cell on the catchment boundary (lowest index on ties). It walks straight to
-the nearest grid edge and turns the wall cells on the way into a channel
-whose bed is the running minimum from the outlet (a numerical choice, not a
-surveyed channel); channel cells keep rain factor 0 and take the outlet
-cell's Manning n. The edge becomes outflow; the other cells on that edge are
+outlet point (it must be an active cell on the catchment boundary), or,
+when none is given, the lowest active cell on the boundary (lowest index on
+ties). A breadth-first search through wall (inactive) cells only finds the
+shortest route to a grid edge, so the channel never crosses other parts of
+the catchment (PR #13 review). The route's wall cells become a level
+channel at the outlet cell's bed (a numerical choice, not a surveyed
+channel); channel cells keep rain factor 0 and take the outlet cell's
+Manning n. The edge becomes outflow; the other cells on that edge are
 dry walls, so only the channel drains.
+
+Review fixes (commit `f503351`): the outlet route above; the CPU runner
+clips steps at rain changes; the grid-size guard runs before edge
+densification; blank `--until` operands are rejected.
 
 Evidence (caso sintético): `tests/outlet.test.ts` and
 `tests/scenario-json.test.ts`, RED (modules missing) then GREEN: explicit
