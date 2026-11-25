@@ -1,6 +1,6 @@
 # Phase 4 — Viewer
 
-State: **pendiente**
+State: **en curso** (started 2026-11-25)
 
 ## Tasks
 
@@ -23,3 +23,55 @@ State: **pendiente**
 
 - Playwright e2e covering playback, point series, cross-section, notice
   present, language toggle.
+
+## Decisions (2026-11-25)
+
+- Map stack: deck.gl 9 (`@deck.gl/core`, `layers`, `geo-layers`, same
+  major as the host). Fields are read back from the solver and drawn as a
+  `BitmapLayer` placed by its four projected corners. Task 1's "depth
+  rendered directly from the GPU buffer" is not done: deck.gl draws with
+  WebGL2 and cannot bind a WebGPU buffer; grids are small, so readback is
+  cheap.
+- Basemap: hillshade computed from the scenario DEM by default. CARTO
+  raster only when `VITE_CARTO_KEY` is set (host rule, attribution
+  "© OpenStreetMap contributors © CARTO" always visible); CARTO terms beyond
+  the host's T4 summary stay **sin verificar**.
+- Scenario: a bundled synthetic demo (default, used by e2e; "caso
+  sintético") plus a file picker for a scenario JSON and its rasters.
+  Fetching GLO-30 in the browser is not part of phase 4.
+
+## Specs
+
+- S1–S7: tasks 1–7 above, verbatim.
+- S8: exit criterion above, verbatim.
+
+## Slices
+
+| # | Slice | Specs | Route | Status | Commit |
+|---|-------|-------|-------|--------|--------|
+| 1 | Results core: simulate, envelope, point/section sampling, geo | S1–S4 | Codex | done | see log L3 |
+| 2 | GPU envelope kernel and state-buffer accessor | S2 | Codex + verifier | pending | |
+| 3 | Synthetic demo scenario and file loaders | S6 | Codex | pending | |
+| 4 | Viewer page: map, hillshade, notice, provenance, i18n | S1, S5–S7 | Codex + verifier (deps) | pending | |
+| 5 | Playback timeline and envelope views | S1, S2, S8 | Codex | pending | |
+| 6 | Point series and cross-section tools | S3, S4, S8 | Codex | pending | |
+| 7 | Design review, docs, exit criteria | S5–S8 | Opus | pending | |
+
+## Log
+
+- L1 (2026-11-25, user): "start phase 4". Opus orchestrates; Codex Terra
+  implements; DeepSeek (opencode) explores.
+- L2 (2026-11-25, user decisions): deck.gl like the host; DEM hillshade +
+  optional CARTO; synthetic demo + file picker.
+- L3 (2026-11-25): slice 1 done. `src/results/{geo,simulate,sample}.ts`:
+  grid corners and cell lookup through `fromUtm`/`toUtm`; `simulate` runs
+  the CPU or GPU solver on a copy of the built state, saves Float32 frames
+  at a fixed interval plus the end time, and updates the envelope (max h,
+  max speed, max h·|u|, time of max h) after every step in Float64; a frame
+  memory budget (default 256 MiB) grows the interval to the smallest
+  multiple that fits. `pointSeries` and `crossSection` (nearest-cell
+  sampling every min(dx, dy)/2) read frames and envelope; inactive cells
+  return null / NaN. Evidence (caso sintético): `tests/results-*.test.ts`,
+  RED (modules missing) then GREEN; envelope equals a brute-force per-step
+  max; unit suite 177 tests, lint and typecheck green. GPU path untested
+  until slice 2.
