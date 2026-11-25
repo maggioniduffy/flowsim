@@ -1,6 +1,6 @@
 # Phase 3 — Terrain and scenario
 
-State: **pendiente** — blocked until phase 2 passes.
+State: **en curso** (started 2026-11-24; phase 2 passed).
 
 ## Tasks
 
@@ -26,3 +26,15 @@ State: **pendiente** — blocked until phase 2 passes.
 - A scenario built from a GLO-30 tile runs end to end on CPU and GPU.
 - Every input displayed with source and period; site results carry the
   "sin verificar para sitios reales" notice.
+
+## Slice 1 — Float32 bed precision at real elevations
+
+Real DEM elevations are hundreds to thousands of metres. The GPU solver packed
+the absolute bed (`aux.x`) and the order-2 initial surface (`aux.w`) into
+Float32; at 1,000 m one Float32 ulp is about 6e-5 m, far above the 1e-6 lake
+tolerance. This slice adds lake-at-rest and CPU/GPU agreement checks on
+synthetic beds raised to realistic elevations ("caso sintético"; the offsets
+are test values, not site claims) and packs the GPU bed relative to a Float64
+vertical datum. Phase 2 tolerances are unchanged.
+
+Evidence: pending.
