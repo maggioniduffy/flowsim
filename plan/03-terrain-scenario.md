@@ -229,7 +229,45 @@ clipped flat square whose volume equals depth × active area to 1e-9 relative
 at `durationS` and stays constant afterwards. Unit suite 96 tests, lint,
 typecheck and build green. Commit `b21eadb`.
 
+## Slice 6 — Scenario JSON v0, builder and outlet
+
+`src/scenario/schema.ts`: `parseScenario` validates the draft scenario
+format v0 (finalized in phase 5): name; terrain (DEM uri, optional pixel
+window, DEM source with name, attribution, period, url, vertical datum and
+verified flag; GeoJSON catchment and its source; cell size; optional UTM
+zone, wall height and outlet point); Manning (constant, or a class raster
+uri with a `{ class: { n, source } }` table); storm (hyetograph v0); solver
+(order, CFL, dry threshold); output times. Unknown keys are rejected at
+every level; errors start with the JSON path; the result is deep-frozen.
+
+`src/scenario/build.ts`: `buildScenario(json, load)` loads inputs through
+an injected loader (no I/O in `src/`), runs `readDem` → `demToGrid` →
+`openOutlet` → Manning map → `hyetographToRain`, sets outflow on the
+outlet's edge and walls elsewhere, validates with `normalizeOptions`, and
+returns provenance for terrain, catchment, every Manning value and the
+storm, plus the fixed notice "sin verificar para sitios reales".
+
+Outlet (`src/terrain/outlet.ts`, decision deferred from slice 3): the
+solver is unchanged. `openOutlet` takes the cell containing the given
+outlet point (it must be active), or, when none is given, the lowest active
+cell on the catchment boundary (lowest index on ties). It walks straight to
+the nearest grid edge and turns the wall cells on the way into a channel
+whose bed is the running minimum from the outlet (a numerical choice, not a
+surveyed channel); channel cells keep rain factor 0 and take the outlet
+cell's Manning n. The edge becomes outflow; the other cells on that edge are
+dry walls, so only the channel drains.
+
+Evidence (caso sintético): `tests/outlet.test.ts` and
+`tests/scenario-json.test.ts`, RED (modules missing) then GREEN: explicit
+and automatic outlets, channel cells computed independently, outlet outside
+the catchment rejected, a CPU run on a south-sloping square that drains
+through the outlet while every non-channel wall cell stays exactly dry;
+one test per required and invalid optional field; builds from in-memory
+GeoTIFFs (constant and class Manning) with the expected boundaries, Manning
+on the channel, provenance and notice; mass conserved with the outlet
+closed. Unit suite 164 tests, lint and typecheck green. Commits `3d3b89a`
+and `ae72214`.
+
 ## Later slices
-6. Scenario JSON v0.
 7. GLO-30 end to end on CPU and GPU (exit criteria), with source and period
    displayed.
