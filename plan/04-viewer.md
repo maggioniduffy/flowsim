@@ -1,6 +1,6 @@
 # Phase 4 — Viewer
 
-State: **completa** (2026-11-25, pending the final CI run named in L11)
+State: **completa** (2026-11-25; CI run 45682144408 green)
 
 ## Tasks
 
