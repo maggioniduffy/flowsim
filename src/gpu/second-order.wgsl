@@ -7,10 +7,11 @@ fn minmod(a: f32, b: f32) -> f32 {
 }
 fn primitive(index: u32) -> vec4f {
   let s=input[index];
-  return vec4f(0.0,s.x,velocity(s.y,s.x),velocity(s.z,s.x));
+  return vec4f(s.w,s.x,velocity(s.y,s.x),velocity(s.z,s.x));
 }
-// Reconstructed h, hu, hv, bed at the requested side of a cell.
-fn reconstruct(index: u32, axis: u32, side: i32) -> vec4f {
+struct FaceState { state: vec4f, etaBase: f32, etaOffset: f32 }
+// The state contains h, hu, hv and the bed offset from the cell centre.
+fn reconstruct(index: u32, axis: u32, side: i32) -> FaceState {
   let x=index%p.nx; let y=index/p.nx;
   let center=primitive(index);
   var slope=vec4f(0.0);
@@ -19,11 +20,18 @@ fn reconstruct(index: u32, axis: u32, side: i32) -> vec4f {
     if (axis==1u) { stride=p.nx; }
     let left=primitive(index-stride); let right=primitive(index+stride);
     for (var k=1u; k<4u; k++) { slope[k]=minmod(center[k]-left[k],right[k]-center[k]); }
-    slope[0]=minmod((center.y-left.y)+(aux[index].x-aux[index-stride].x), (right.y-center.y)+(aux[index+stride].x-aux[index].x));
+    slope.x=minmod((aux[index].w-aux[index-stride].w)+(center.x-left.x), (aux[index+stride].w-aux[index].w)+(right.x-center.x));
   }
   let face=center+0.5*f32(side)*slope;
   let depth=max(0.0,face.y);
-  return vec4f(depth,depth*face.z,depth*face.w,face.x - (depth-center.y));
+  return FaceState(vec4f(depth,depth*face.z,depth*face.w,0.5*f32(side)*(slope.x-slope.y)),aux[index].w,face.x);
+}
+fn second_flux(l: vec3f, r: vec3f, zl: f32, zr: f32, el: vec2f, er: vec2f) -> mat3x3f {
+  let z=max(zl,zr);
+  let hl=max(0.0,(el.x-z)+el.y); let hr=max(0.0,(er.x-z)+er.y);
+  let ls=vec3f(hl,hl*velocity(l.y,l.x),hl*velocity(l.z,l.x));
+  let rs=vec3f(hr,hr*velocity(r.y,r.x),hr*velocity(r.z,r.x));
+  return mat3x3f(hllc(ls,rs),vec3f(0.0,0.5*p.gravity*(l.x*l.x-hl*hl),0.0),vec3f(0.0,0.5*p.gravity*(r.x*r.x-hr*hr),0.0));
 }
 fn face(index: u32, axis: u32, side: i32, limit: bool) -> vec3f {
   let x=index%p.nx; let y=index/p.nx;
@@ -37,9 +45,9 @@ fn face(index: u32, axis: u32, side: i32, limit: bool) -> vec3f {
     else { if (y+1u==p.ny) { outside=true; boundary=p.north; } else { neighbor=index+p.nx; } }
   }
   let own=reconstruct(index,axis,side);
-  let s=local(own,axis);
+  let s=local(own.state,axis);
   var otherFace=reconstruct(neighbor,axis,-side);
-  var other=local(otherFace,axis);
+  var other=local(otherFace.state,axis);
   if (outside) {
     otherFace=own; other=s;
     if (boundary.x==2.0 && f32(position)>=boundary.y && f32(position)<boundary.z) {
@@ -48,12 +56,13 @@ fn face(index: u32, axis: u32, side: i32, limit: bool) -> vec3f {
     }
     if (boundary.x!=1.0) { other.y=-other.y; }
   }
-  var bedDifference=(aux[neighbor].x-aux[index].x)+(otherFace.w-own.w);
-  if (outside) { bedDifference=0.0; }
+  let ownBed=aux[index].x+own.state.w;
+  var otherBed=aux[neighbor].x+otherFace.state.w;
+  if (outside) { otherBed=ownBed; }
   var f: mat3x3f;
   var correction: vec3f;
-  if (side<0) { f=face_flux(other,s,bedDifference,0.0); correction=f[2]; }
-  else { f=face_flux(s,other,0.0,bedDifference); correction=f[1]; }
+  if (side<0) { f=second_flux(other,s,otherBed,ownBed,vec2f(otherFace.etaBase,otherFace.etaOffset),vec2f(own.etaBase,own.etaOffset)); correction=f[2]; }
+  else { f=second_flux(s,other,ownBed,otherBed,vec2f(own.etaBase,own.etaOffset),vec2f(otherFace.etaBase,otherFace.etaOffset)); correction=f[1]; }
   var factor=1.0;
   if (limit) {
     if (f[0].x*f32(side)>0.0) { factor=draining[index]; }
@@ -66,8 +75,8 @@ fn euler(index: u32) -> vec3f {
   var u=old-p.dt/p.dx*(face(index,0u,1,true)-face(index,0u,-1,true))-p.dt/p.dy*(face(index,1u,1,true)-face(index,1u,-1,true));
   let xleft=reconstruct(index,0u,-1); let xright=reconstruct(index,0u,1);
   let yleft=reconstruct(index,1u,-1); let yright=reconstruct(index,1u,1);
-  u.y-=p.dt*p.gravity*old.x*(xright.w-xleft.w)/p.dx;
-  u.z-=p.dt*p.gravity*old.x*(yright.w-yleft.w)/p.dy;
+  u.y-=p.dt*p.gravity*old.x*(xright.state.w-xleft.state.w)/p.dx;
+  u.z-=p.dt*p.gravity*old.x*(yright.state.w-yleft.state.w)/p.dy;
   u.x=max(0.0,u.x+p.dt*p.rain*aux[index].z);
   if (u.x<=p.dry) { u.y=0.0; u.z=0.0; }
   return u;
@@ -75,14 +84,18 @@ fn euler(index: u32) -> vec3f {
 @compute @workgroup_size(64)
 fn rk1(@builtin(global_invocation_id) id: vec3u) {
   if(id.x>=p.nx*p.ny) { return; }
-  output[id.x]=vec4f(euler(id.x),0.0);
+  let u=euler(id.x);
+  let eta=max(aux[id.x].x-aux[id.x].w,input[id.x].w+(u.x-input[id.x].x));
+  output[id.x]=vec4f(u,eta);
 }
 @compute @workgroup_size(64)
 fn rk2(@builtin(global_invocation_id) id: vec3u) {
   if(id.x>=p.nx*p.ny) { return; }
-  var u=0.5*(base[id.x].xyz+euler(id.x));
+  let eu=euler(id.x);
+  var u=0.5*(base[id.x].xyz+eu);
   if(u.x<=p.dry) { u.y=0.0; u.z=0.0; }
-  output[id.x]=vec4f(u,0.0);
+  let eta=max(aux[id.x].x-aux[id.x].w,base[id.x].w+0.5*((input[id.x].w-base[id.x].w)+(eu.x-input[id.x].x)));
+  output[id.x]=vec4f(u,eta);
 }
 @compute @workgroup_size(64)
 fn friction(@builtin(global_invocation_id) id: vec3u) {
@@ -90,7 +103,7 @@ fn friction(@builtin(global_invocation_id) id: vec3u) {
   var u=input[id.x].xyz;
   if(u.x<=p.dry) { u.y=0.0; u.z=0.0; }
   else { let speed=length(u.yz)/u.x; let factor=1.0+0.5*p.dt*p.gravity*aux[id.x].y*aux[id.x].y*speed/pow(u.x,4.0/3.0); u.yz/=factor; }
-  output[id.x]=vec4f(u,0.0);
+  output[id.x]=vec4f(u,input[id.x].w);
 }
 
 // Outgoing depth rate (m/s), excluding rain and prescribed inbound discharge.
