@@ -129,6 +129,14 @@ its total outgoing flux. If necessary, adjacent cells apply the same
 donor factor to their shared face flux. This keeps the update conservative
 at fast wet/dry fronts. Prescribed inward discharge is applied in full.
 
+The second-order GPU state also carries a Float32 free-surface offset from
+the initial surface, which is computed before rounding the initial depth and
+bed. Depth remains conserved; the offset follows the depth increments. Keeping
+the offset separate preserves small changes even at high bed elevations and
+preserves a constant wet-cell surface at rest. Reconstruction combines the
+two components in surface slopes and hydrostatic face depths; dry cells retain
+a surface at least as high as the bed.
+
 The Phase 1 browser suite ran both orders on seven scenarios in local
 Chromium using SwiftShader. Across the fourteen comparisons, the largest
 absolute depth difference was below 5.5e-7 m. The largest absolute momentum

@@ -1,5 +1,30 @@
 import { expect, test } from "@playwright/test";
 
+test("second-order GPU lake remains at rest", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const path = "/e2e/solver-browser.ts";
+    const helper = await import(/* @vite-ignore */ path);
+    return helper.runLakeRegression();
+  });
+  console.log(`Lake: ${JSON.stringify(result)}`);
+  expect(result.discharge).toBeLessThanOrEqual(1e-6);
+  expect(result.surfaceError).toBeLessThanOrEqual(1e-6);
+});
+
+test("second-order GPU retains small surface changes at elevated beds", async ({ page }) => {
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const path = "/e2e/solver-browser.ts";
+    const helper = await import(/* @vite-ignore */ path);
+    return helper.runElevatedRainRegression();
+  });
+  console.log(`Elevated rain: ${JSON.stringify(result)}`);
+  expect(result.cpuDischarge).toBeGreaterThan(1e-7);
+  expect(Math.abs(result.gpuDischarge - result.cpuDischarge)).toBeLessThan(1e-7);
+});
+
 test("GPU agrees with the CPU solver and CFL reduction", async ({ page }) => {
   test.setTimeout(120_000);
   page.on("console", (message) => {

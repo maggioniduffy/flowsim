@@ -3,6 +3,51 @@ import { ReferenceSolver } from "../src/cpu/reference-solver";
 import { GpuSolver } from "../src/gpu/solver";
 import { initGpu } from "../src/gpu/device";
 import type { SolverOptions } from "../src/core/scenario";
+import { basinCase } from "../verification/basins";
+
+export async function runLakeRegression() {
+  const acquired = await initGpu();
+  if (!acquired.ok) throw new Error(`WebGPU unavailable: ${acquired.reason}`);
+  const lake = basinCase("lake", true);
+  const gpu = await GpuSolver.create(acquired.device, lake.grid, lake.initial, { order: 2 });
+  try {
+    for (let i = 0; i < 5000; i++) await gpu.step(0.025);
+    const state = await gpu.readState();
+    let discharge = 0, surfaceError = 0;
+    for (let i = 0; i < state.h.length; i++) {
+      discharge = Math.max(discharge, Math.hypot(state.hu[i], state.hv[i]));
+      if (lake.initial.h[i] > 0) surfaceError = Math.max(surfaceError, Math.abs(state.h[i] + state.z[i] - 1));
+    }
+    return { discharge, surfaceError };
+  } finally {
+    gpu.destroy();
+    acquired.device.destroy();
+  }
+}
+
+export async function runElevatedRainRegression() {
+  const acquired = await initGpu();
+  if (!acquired.ok) throw new Error(`WebGPU unavailable: ${acquired.reason}`);
+  const grid = { nx: 8, ny: 4, dx: 1, dy: 1 };
+  const initial = createState(grid);
+  initial.z.fill(100);
+  initial.h.fill(0.01);
+  const options: SolverOptions = {
+    order: 2,
+    rain: { series: [{ time: 0, value: 1e-5 }], factors: Float64Array.from(initial.h, (_, i) => i % 2 ? 1.5 : 0.5) },
+  };
+  const cpu = new ReferenceSolver(grid, initial, options);
+  const gpu = await GpuSolver.create(acquired.device, grid, initial, options);
+  try {
+    for (let i = 0; i < 200; i++) { cpu.step(0.025); await gpu.step(0.025); }
+    const expected = cpu.state();
+    const actual = await gpu.readState();
+    return {
+      cpuDischarge: Math.max(...expected.hu.map(Math.abs)),
+      gpuDischarge: Math.max(...actual.hu.map(Math.abs)),
+    };
+  } finally { gpu.destroy(); acquired.device.destroy(); }
+}
 
 const grid: Grid = { nx: 37, ny: 19, dx: 1.3, dy: 0.8 };
 const steps = [0.01, 0.014, 0.012, 0.009, 0.015, 0.01, 0.013, 0.011];
