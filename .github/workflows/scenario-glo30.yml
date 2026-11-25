@@ -1,0 +1,48 @@
+name: Scenario GLO-30
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["fm/phase-3-**"]
+    paths:
+      - "scenarios/**"
+      - "src/**"
+      - ".github/workflows/scenario-glo30.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Download GLO-30 tile
+        run: |
+          curl -fsSL --retry 3 -o scenarios/Copernicus_DSM_COG_10_S39_00_W069_00_DEM.tif https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_S39_00_W069_00_DEM/Copernicus_DSM_COG_10_S39_00_W069_00_DEM.tif
+          sha256sum scenarios/Copernicus_DSM_COG_10_S39_00_W069_00_DEM.tif
+      - name: Run scenario
+        run: >-
+          npm run scenario -- --scenario scenarios/neuquen-glo30-test.json
+          --backend both --software-gpu --out "$RUNNER_TEMP/scenario-report.json"
+          --summary "$RUNNER_TEMP/scenario-summary.md"
+      - name: Append summary
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/scenario-summary.md" ]; then
+            cat "$RUNNER_TEMP/scenario-summary.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scenario-glo30
+          path: |
+            ${{ runner.temp }}/scenario-report.json
+            ${{ runner.temp }}/scenario-summary.md

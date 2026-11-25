@@ -24,7 +24,7 @@ export interface SolverOptions {
   gravity?: number;
   dryThreshold?: number;
   cfl?: number;
-  manning?: number;
+  manning?: number | Float64Array;
   rain?: Rain;
   boundaries?: Partial<Record<Edge, Boundary>>;
 }
@@ -33,7 +33,9 @@ export interface NormalizedOptions {
   gravity: number;
   dryThreshold: number;
   cfl: number;
+  /** Scalar value, or maximum of the field. */
   manning: number;
+  manningField: Float64Array | null;
   maxRainFactor: number;
   rain?: Rain;
   boundaries: Record<Edge, Boundary>;
@@ -91,7 +93,20 @@ export function normalizeOptions(
   const gravity = options.gravity ?? 9.81;
   const dryThreshold = options.dryThreshold ?? 1e-6;
   const cfl = options.cfl ?? 0.5;
-  const manning = options.manning ?? 0;
+  const inputManning = options.manning ?? 0;
+  let manning = 0;
+  let manningField: Float64Array | null = null;
+  if (inputManning instanceof Float64Array) {
+    if (inputManning.length !== size)
+      throw new RangeError("Invalid manning field");
+    for (const value of inputManning) {
+      finiteNonnegative(value, "manning field");
+      manning = Math.max(manning, value);
+    }
+    manningField = inputManning.slice();
+  } else {
+    manning = inputManning;
+  }
   if (!Number.isFinite(gravity) || gravity <= 0)
     throw new RangeError("gravity must be positive");
   if (!Number.isFinite(dryThreshold) || dryThreshold <= 0)
@@ -148,10 +163,16 @@ export function normalizeOptions(
     dryThreshold,
     cfl,
     manning,
+    manningField,
     maxRainFactor,
     rain,
     boundaries,
   };
+}
+
+/** Return the Manning coefficient for a grid cell. */
+export function manningAt(options: NormalizedOptions, index: number): number {
+  return options.manningField?.[index] ?? options.manning;
 }
 
 export function valueAt(series: readonly TimePoint[], time: number): number {

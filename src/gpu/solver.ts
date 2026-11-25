@@ -3,6 +3,7 @@ import {
   adaptiveDt,
   clipToForcing,
   normalizeOptions,
+  manningAt,
   valueAt,
   type Edge,
   type NormalizedOptions,
@@ -116,7 +117,7 @@ export class GpuSolver {
         aux.set(
           [
             shiftedBed,
-            normalized.manning,
+            manningAt(normalized, i),
             normalized.rain?.factors?.[i] ?? 1,
             normalized.order === 2 ? surface : 0,
           ],

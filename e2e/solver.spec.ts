@@ -95,3 +95,19 @@ test("GPU is independent of a synthetic elevation datum", async ({ page }) => {
     expect(comparison.relativeL1).toBeLessThanOrEqual(1e-4);
   }
 });
+
+test("GPU agrees with CPU for variable Manning fields", async ({ page }) => {
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const path = "/e2e/solver-browser.ts";
+    const helper = await import(/* @vite-ignore */ path);
+    return helper.runManningComparison();
+  });
+  if (result.skipReason)
+    test.skip(true, `WebGPU acquisition unavailable: ${result.skipReason}`);
+  for (const comparison of result.comparisons) {
+    for (const field of ["h", "hu", "hv"] as const)
+      expect(comparison[field]).toBeLessThanOrEqual(1e-4);
+    expect(comparison.relativeL1).toBeLessThanOrEqual(1e-4);
+  }
+});

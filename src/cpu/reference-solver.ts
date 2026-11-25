@@ -5,6 +5,7 @@ import {
   boundaryAt,
   clipToForcing,
   normalizeOptions,
+  manningAt,
   valueAt,
   type SolverOptions,
 } from "../core/scenario";
@@ -179,9 +180,10 @@ export class ReferenceSolver implements Solver {
         continue;
       }
       const speed = Math.hypot(hu[i], hv[i]) / h[i];
+      const n = manningAt(this.options, i);
       const divisor =
         1 +
-        (dt * g * this.options.manning * this.options.manning * speed) /
+        (dt * g * n * n * speed) /
           Math.pow(h[i], 4 / 3);
       hu[i] /= divisor;
       hv[i] /= divisor;

@@ -388,3 +388,46 @@ export async function runDatumRegressions() {
   } finally { acquired.device.destroy(); }
   return { lakes, comparisons, skipReason: undefined };
 }
+
+export async function runManningComparison() {
+  const acquired = await initGpu();
+  if (!acquired.ok) return { skipReason: acquired.reason, comparisons: [] };
+  const small: Grid = { nx: 16, ny: 8, dx: 1, dy: 1 };
+  const initial = createState(small);
+  for (let i = 0; i < initial.h.length; i++) {
+    initial.h[i] = 1 + 0.05 * Math.sin(i * 0.1);
+    initial.hu[i] = 0.3;
+    initial.hv[i] = 0.1;
+  }
+  const manning = Float64Array.from(initial.h, (_, i) =>
+    (i + Math.floor(i / small.nx)) % 2 ? 0.1 : 0.01);
+  const comparisons = [];
+  try {
+    for (const order of [1, 2] as const) {
+      const copy = (): State => ({ z: initial.z.slice(), h: initial.h.slice(),
+        hu: initial.hu.slice(), hv: initial.hv.slice() });
+      const cpu = new ReferenceSolver(small, copy(), { order, manning });
+      const gpu = await GpuSolver.create(acquired.device, small, copy(),
+        { order, manning });
+      try {
+        for (const dt of steps) { cpu.step(dt); await gpu.step(dt); }
+        const reference = cpu.state(), actual = await gpu.readState();
+        const errors = { order, h: 0, hu: 0, hv: 0, relativeL1: 0 };
+        let difference = 0, magnitude = 0;
+        for (const field of ["h", "hu", "hv"] as const) {
+          for (let i = 0; i < reference.h.length; i++) {
+            const d = Math.abs(actual[field][i] - reference[field][i]);
+            errors[field] = Math.max(errors[field], d);
+            if (field === "h") {
+              difference += d;
+              magnitude += Math.abs(reference.h[i]);
+            }
+          }
+        }
+        errors.relativeL1 = difference / magnitude;
+        comparisons.push(errors);
+      } finally { gpu.destroy(); }
+    }
+  } finally { acquired.device.destroy(); }
+  return { comparisons, skipReason: undefined };
+}

@@ -1,5 +1,7 @@
 import type { Grid, State } from "../core/grid";
-import { boundaryAt, valueAt, type NormalizedOptions } from "../core/scenario";
+import {
+  boundaryAt, manningAt, valueAt, type NormalizedOptions,
+} from "../core/scenario";
 import { hydrostaticFlux, inletFlux, type Flux, type FaceCell } from "./flux";
 
 type Axis = "x" | "y";
@@ -16,7 +18,7 @@ export function secondOrderStep(
   dt: number,
 ): void {
   const { nx, ny, dx, dy } = grid;
-  const { gravity: g, dryThreshold: dry, manning } = options;
+  const { gravity: g, dryThreshold: dry } = options;
   const friction = (s: State, duration: number): void => {
     for (let i = 0; i < s.h.length; i++) {
       const h = s.h[i];
@@ -26,6 +28,7 @@ export function secondOrderStep(
         continue;
       }
       const speed = Math.hypot(s.hu[i], s.hv[i]) / h;
+      const manning = manningAt(options, i);
       const divisor =
         1 + (duration * g * manning * manning * speed) / h ** (4 / 3);
       s.hu[i] /= divisor;
