@@ -1,6 +1,6 @@
 # Phase 2 — Verification gate
 
-State: **en curso**
+State: **completa** (gate passed 2026-11-24)
 
 **Gate:** no terrain work (phase 3) and no clima-ideas integration
 (phase 5) start until every case below passes on the CPU solver and the GPU
@@ -91,3 +91,33 @@ the rotating planar surface in a paraboloid. Sources:
 [SWASHES](https://doi.org/10.1002/fld.3741),
 [Thacker](https://doi.org/10.1017/S0022112081001882),
 [Stoker](https://doi.org/10.1002/9781118033159.ch10).
+
+## Gate result (2026-11-24)
+
+Full protocol, both orders, CPU (Float64) and WebGPU (Float32), run with the
+manually dispatched `verify-full.yml` workflow on GitHub Actions
+([run 45530977179](https://github.com/maggioniduffy/flowsim/actions/runs/45530977179)),
+solver commit `dcb5288`. All 20 acceptance results pass; the merged report is
+`public/verification-report.json`.
+
+| Case | CPU o1 | CPU o2 | GPU o1 | GPU o2 |
+|------|-------:|-------:|-------:|-------:|
+| Lake, max discharge (m²/s) | 1.8e-16 | 1.2e-15 | 2.8e-7 | 5.4e-7 |
+| Ritter 1024, depth L1 | 0.0041 | 0.00091 | 0.0041 | 0.00091 |
+| Stoker 1024, depth L1 / shock (cells) | 0.0028 / 0.14 | 0.00077 / 0.078 | 0.0028 / 0.14 | 0.00077 / 0.078 |
+| Thacker 256², depth L1 / velocity L1 | 0.018 / 0.047 | 0.0011 / 0.0022 | 0.018 / 0.047 | 0.0011 / 0.0022 |
+| Rain, mass error | 4.2e-16 | 2.8e-17 | 1.4e-7 | 9.8e-8 |
+
+Notes:
+
+- GPU results come from Chromium's SwiftShader (software WebGPU) on the CI
+  runner, not from hardware GPUs. A hardware-GPU run is still to be recorded.
+- The first full run (commit `986bf98`) failed only GPU order-2 lake
+  discharge (1.24e-6 against 1e-6). Cause: the order-2 surface slope and
+  hydrostatic face depths were formed from separately rounded Float32 depth
+  and bed. Fixed in `dcb5288` (Float32 surface base plus offset; see
+  plan/01-solver.md). No tolerance was changed.
+- Order-1 Thacker velocity L1 (0.047) is close to its 5 % limit on both
+  backends.
+- Elevations in real terrain are much larger than in these cases; Float32
+  bed precision must be rechecked in phase 3.
