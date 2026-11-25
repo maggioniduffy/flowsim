@@ -11,3 +11,9 @@ describe('hillshade', () => {
     expect(hillshade(z, active, 5, 5, 1, 1)[12]).toBeGreaterThan(hillshade(z.map(v => -v), active, 5, 5, 1, 1)[12]);
   });
 });
+it('stretches gentle active relief to the [0.25, 0.85] display range', () => {
+  const z = new Float32Array([0, .05, .1, 0, .1, .2, 0, .15, .3]);
+  const shade = hillshade(z, new Uint8Array(9).fill(1), 3, 3, 1, 1);
+  expect(Math.min(...shade)).toBeCloseTo(0.25);
+  expect(Math.max(...shade)).toBeCloseTo(0.85);
+});

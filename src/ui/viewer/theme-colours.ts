@@ -26,3 +26,8 @@ export function orderByLuminance(stops: RGB[]): RGB[] {
   }, 0);
   return [...stops].sort ( (a, b) => luminance(a) - luminance(b));
 }
+
+/** Read the four visible stops used for wet data. */
+export function dataRamp(name: string, read: (index: number) => RGB = i => themeColour(`${name}-${i}`)): RGB[] {
+  return [1, 2, 3, 4].map(read);
+}

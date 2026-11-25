@@ -12,7 +12,7 @@ import { element } from '../dom';
 import { viewerStrings, type Language } from '../i18n';
 import { createMap } from './map';
 import { quantities, type Quantity } from './quantities';
-import { renderTimeline } from './timeline';
+import { formatTime, renderTimeline } from './timeline';
 
 type Theme = 'light' | 'dark';
 type Context = { language: Language; theme: Theme };
@@ -171,8 +171,7 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
           { name: t.surface, style: 'surface', values: samples.map(s => [s.distance, s.surface]) },
           { name: t.maxSurface, style: 'max', values: samples.map(s => [s.distance, s.maxSurface]) },
         ] });
-      const seconds = Math.floor(result.times[frame]);
-      chart.append(element('p', `t = ${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')} · ${t.length}: ${fmt(length)} m · ${t.sampling} ${fmt(samples.length > 1 ? length / (samples.length - 1) : 0)} m · ${provenance}`));
+      chart.append(element('p', `${formatTime(result.times[frame])} · ${t.length}: ${fmt(length)} m · ${t.sampling} ${fmt(samples.length > 1 ? length / (samples.length - 1) : 0)} m · ${provenance}`));
       root.append(element('h2', t.crossSection), chart);
     }
   }
@@ -202,15 +201,7 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
       button.onclick = () => { tool = option; outside = false; render(); };
       tools.append(button);
     }
-    panel.append(control, tools);
-    if (outside) {
-      const status = element('p', t.outside);
-      status.setAttribute('role', 'status');
-      panel.append(status);
-    }
-    const charts = element('div');
-    charts.dataset.testid = 'viewer-charts';
-    panel.append(charts, element('h2', t.scenario));
+    panel.append(element('h2', t.scenario));
     if (built) panel.append(element('p', built.scenario.name));
     const demoButton = element('button', t.demo, 'pill primary');
     demoButton.disabled = running;
@@ -252,17 +243,36 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
     if (result?.intervalGrown) {
       panel.append(element('p', `${t.interval}: ${fmt(result.snapshotIntervalS)} s`));
     }
+    if (result) {
+      panel.append(element('h2', t.view), control, tools);
+      if (outside) {
+        const status = element('p', t.outside);
+        status.setAttribute('role', 'status');
+        panel.append(status);
+      }
+    }
+    const charts = element('div');
+    charts.dataset.testid = 'viewer-charts';
+    panel.append(charts);
     if (built) {
       const prov = element('section', undefined, 'viewer-provenance');
       prov.dataset.testid = 'provenance';
       prov.append(element('h2', t.provenance));
+      const list = element('dl', undefined, 'provenance-list');
       for (const p of built.provenance) {
-        const detail = `${t[p.input]} · ${p.label} · ${p.source} · ${p.period || t.missing}`;
-        prov.append(element('p', `${detail} · ${p.verified ? t.verified : t.unverified}`));
+        list.append(element('dt', t[p.input]));
+        const detail = element('dd');
+        detail.append(element('div', p.label && p.label !== p.source ? `${p.source} · ${p.label}` : p.source),
+          element('div', p.period || t.missing),
+          element('span', p.verified ? t.verified : t.unverified, 'provenance-chip'));
+        list.append(detail);
       }
-      prov.append(element('p', built.outlet.auto ? t.outletAuto : t.outletGiven));
-      prov.append(element('p', `${t.grid}: ${fmt(built.grid.nx)} × ${fmt(built.grid.ny)}`, 'num'));
-      prov.append(element('p', `${t.cell}: ${fmt(built.grid.dx)} × ${fmt(built.grid.dy)} m`, 'num'));
+      prov.append(list, element('p', built.outlet.auto ? t.outletAuto : t.outletGiven));
+      const grid = element('p', `${t.grid}: `);
+      grid.append(element('span', `${fmt(built.grid.nx)} × ${fmt(built.grid.ny)}`, 'num'));
+      const cell = element('p', `${t.cell}: `);
+      cell.append(element('span', `${fmt(built.grid.dx)} × ${fmt(built.grid.dy)}`, 'num'), document.createTextNode(' m'));
+      prov.append(grid, cell);
       if (backend) prov.append(element('p', `${t.backend}: ${backend}`));
       if (demo) prov.append(element('p', t.synthetic));
       panel.append(prov);

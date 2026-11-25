@@ -8,8 +8,10 @@ import { element } from '../dom';
 import { viewerStrings, type Language } from '../i18n';
 import { colourGrid } from './colormap';
 import { hillshade } from './hillshade';
+import { bitmapCorners } from './bounds';
+import { formatTime } from './timeline';
 import { quantityMaximum, quantityValues, type Quantity } from './quantities';
-import { orderByLuminance, ramp, themeColour } from './theme-colours';
+import { dataRamp, orderByLuminance, ramp, themeColour } from './theme-colours';
 
 type Theme = 'light' | 'dark';
 const key = (import.meta.env.VITE_CARTO_KEY ?? '').trim();
@@ -24,11 +26,24 @@ function canvas(pixels: Uint8ClampedArray, nx: number, ny: number): HTMLCanvasEl
 /** Create a persistent map and its scenario/theme hillshade cache. */
 export function createMap(map: HTMLDivElement, legend: HTMLElement, caption: HTMLElement,
   onClick: (coordinate: [number, number]) => void) {
+  let currentScenario: BuiltScenario | undefined;
+  let interacted = false;
   const deck = new Deck({ parent: map, views: new MapView({ repeat: false }),
     initialViewState: { longitude: -68.13, latitude: -38.91, zoom: 10 },
-    controller: true, layers: [], onClick: info => {
+    controller: true, layers: [], onViewStateChange: ({ interactionState }) => {
+      if (interactionState.isDragging || interactionState.isZooming) interacted = true;
+    }, onClick: info => {
       if (info.coordinate) onClick([info.coordinate[0], info.coordinate[1]]);
     } });
+  function fitScenario(): void {
+    if (!currentScenario || interacted || !map.clientWidth || !map.clientHeight) return;
+    const corners = gridCorners(currentScenario.terrain);
+    const xs = corners.map(p => p[0]), ys = corners.map(p => p[1]);
+    const vp = new WebMercatorViewport({ width: map.clientWidth, height: map.clientHeight }).fitBounds(
+      [[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: 48 });
+    deck.setProps({ initialViewState: { longitude: vp.longitude, latitude: vp.latitude, zoom: vp.zoom } });
+  }
+  new ResizeObserver(() => fitScenario()).observe(map);
   let cachedScenario: BuiltScenario | undefined;
   let cachedTheme: Theme | undefined;
   let relief: HTMLCanvasElement;
@@ -59,14 +74,11 @@ export function createMap(map: HTMLDivElement, legend: HTMLElement, caption: HTM
     if (built) {
       const { terrain, grid } = built;
       const corners = gridCorners(terrain);
-      const bounds = corners as [[number, number], [number, number], [number, number], [number, number]];
+      const bounds = bitmapCorners(corners);
       if (fit) {
-        const xs = corners.map(p => p[0]);
-        const ys = corners.map(p => p[1]);
-        const vp = new WebMercatorViewport({ width: Math.max(map.clientWidth, 100),
-          height: Math.max(map.clientHeight, 100) }).fitBounds(
-          [[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: 48 });
-        deck.setProps({ initialViewState: { longitude: vp.longitude, latitude: vp.latitude, zoom: vp.zoom } });
+        currentScenario = built;
+        interacted = false;
+        fitScenario();
       }
       if (cachedScenario !== built || cachedTheme !== theme) {
         const shade = hillshade(terrain.z, terrain.active, grid.nx, grid.ny, grid.dx, grid.dy);
@@ -81,17 +93,20 @@ export function createMap(map: HTMLDivElement, legend: HTMLElement, caption: HTM
         const values = quantityValues(quantity, result.frames[frameIndex], result.envelope, terrain.active, dry);
         const rampName = quantity === 'depth' || quantity === 'maxDepth' ? 'rain' : 'debris';
         layers.push(new BitmapLayer({ id: 'result', image: canvas(colourGrid(values, terrain.active,
-          grid.nx, grid.ny, max, ramp(rampName, 5), 0), grid.nx, grid.ny), bounds }));
+          grid.nx, grid.ny, max, dataRamp(rampName), 0), grid.nx, grid.ny), bounds }));
         const bar = element('div', undefined, 'legend-ramp');
-        bar.style.background = `linear-gradient(to right, ${Array.from({ length: 5 }, (_, i) => `var(--${rampName}-${i})`).join(', ')})`;
+        bar.style.background = `linear-gradient(to right, ${Array.from({ length: 4 }, (_, i) => `var(--${rampName}-${i + 1})`).join(', ')})`;
         const ticks = element('div', undefined, 'legend-ticks num');
         ticks.append(element('span', '0'), element('span', fmt(max / 2)), element('span', fmt(max)));
-        const sources = built.provenance.map(p => `${t[p.input]}: ${p.source} · ${p.period || t.missing}`).join(' | ');
         const time = result.times[frameIndex];
-        const timeText = quantity.startsWith('max') ? `${t.envelope} 0–${fmt(result.times.at(-1)!)} s`
-          : `t = ${fmt(time)} s (${Math.floor(time / 60)}:${String(Math.floor(time % 60)).padStart(2, '0')})`;
+        const timeText = quantity.startsWith('max') ? `${t.envelope} 0–${formatTime(result.times.at(-1)!)}`
+          : formatTime(time);
+        const sources = element('div', undefined, 'legend-sources');
+        for (const p of built.provenance) {
+          sources.append(element('div', `${t[p.input]}: ${p.source} · ${p.period || t.missing}`));
+        }
         legend.append(element('strong', t[quantity]), bar, ticks,
-          element('p', `${t.source}: ${sources}`), element('p', timeText, 'num'));
+          element('p', timeText, 'num'), sources, element('p', t.sourcesInPanel, 'legend-panel-note'));
         map.dataset.frameTime = String(time);
       }
       layers.push(new PathLayer({ id: 'catchment',

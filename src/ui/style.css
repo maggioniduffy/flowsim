@@ -282,3 +282,21 @@ td.num { white-space: nowrap; }
 .chart-key.bed::before { border-color: var(--relief-2); }
 .chart-key.max::before { border-color: var(--text-muted); border-top-style: dashed; }
 .replay-step svg, .replay-play svg { width: 16px; height: 16px; }
+
+.viewer-panel .segmented { flex-wrap: wrap; gap: var(--space-1); overflow: visible; border-radius: var(--radius-sub); }
+.provenance-list { display: grid; gap: var(--space-1); margin: 0; }
+.provenance-list dt { font-weight: 500; margin-top: var(--space-2); }
+.provenance-list dd { margin: 0; }
+.provenance-chip { display: inline-block; border: 1px solid var(--text-muted); color: var(--text-muted); border-radius: var(--radius-pill); padding: 0 var(--space-2); }
+.map-legend { max-width: min(260px, calc(100% - 32px)); font-size: 12px; }
+.legend-sources { margin-top: var(--space-2); overflow-wrap: anywhere; }
+.legend-panel-note { display: none; }
+.replay-range { min-width: 100px; }
+@media (max-width: 800px) {
+  .replay-range { flex: 1 0 100%; order: 1; }
+  .replay-time { margin-left: auto; }
+  .legend-sources { display: none; }
+  .legend-panel-note { display: block; }
+  .viewer-map-card .map-legend { bottom: 140px; }
+  .viewer-map-card .map-caption { bottom: 104px; }
+}

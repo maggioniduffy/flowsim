@@ -12,3 +12,7 @@ describe('colour map', () => {
     expect(Array.from(colourGrid(new Float32Array([1,2]), new Uint8Array([1,1]), 1, 2, 2, stops, 0))).toEqual([200,200,200,255,100,100,100,255]);
   });
 });
+it('uses the four visible ramp stops for wet data', async () => {
+  const { dataRamp } = await import('../src/ui/viewer/theme-colours');
+  expect(dataRamp('rain', i => [i, i, i])).toEqual([[1,1,1],[2,2,2],[3,3,3],[4,4,4]]);
+});

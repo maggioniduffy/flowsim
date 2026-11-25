@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 test('viewer runs the demo and translates its provenance', async ({ page }) => {
+  test.setTimeout(300_000);
   await page.goto('/viewer');
   const notice = page.getByTestId('site-notice');
   await expect(notice).toContainText('Modelo verificado con casos de referencia');
@@ -33,7 +34,7 @@ test('viewer runs the demo and translates its provenance', async ({ page }) => {
   const depth = page.getByRole('img', { name: /Calado/ });
   await expect(depth).toBeVisible({ timeout: 30000 });
   await expect(depth.locator('polyline')).not.toHaveCount(0);
-  await canvas.click({ position: { x: 2, y: 2 } });
+  await canvas.click({ position: { x: 20, y: box.height / 2 } });
   await expect(page.getByRole('status').filter({ hasText: 'Fuera de la cuenca' })).toBeVisible();
   await page.getByRole('button', { name: 'Sección', exact: true }).click();
   await canvas.click({ position: { x: box.width / 2 - 20, y: box.height / 2 } });
@@ -55,6 +56,7 @@ test('viewer runs the demo and translates its provenance', async ({ page }) => {
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 });
 test('runs on CPU without WebGPU', async ({ page }) => {
+  test.setTimeout(240_000);
   await page.addInitScript(() => Object.defineProperty(navigator, 'gpu', { value: undefined }));
   await page.goto('/viewer');
   await page.getByRole('button', { name: 'Ejecutar demo' }).click();
@@ -62,9 +64,13 @@ test('runs on CPU without WebGPU', async ({ page }) => {
   await expect(page.getByText('CPU (WebGPU no disponible)')).toBeVisible();
 });
 test('dark narrow viewport fits', async ({ page }) => {
+  test.setTimeout(240_000);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/viewer');
   await page.getByTestId('theme-toggle').click();
   await expect(page.getByTestId('site-notice')).toBeVisible();
+  await page.getByRole('button', { name: 'Ejecutar demo' }).click();
+  await expect(page.getByRole('status')).toContainText('Ejecución completada', { timeout: 180000 });
+  expect((await page.getByTestId('replay-range').boundingBox())!.width).toBeGreaterThanOrEqual(200);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

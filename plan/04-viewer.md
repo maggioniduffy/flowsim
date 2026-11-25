@@ -55,7 +55,7 @@ State: **en curso** (started 2026-11-25)
 | 4 | Viewer page: map, hillshade, notice, provenance, i18n | S1, S5–S7 | Codex + verifier (deps) | done (review fixes in 5) | see log L6 |
 | 5 | Playback timeline and envelope views | S1, S2, S8 | Codex | done | see log L7 |
 | 6 | Point series and cross-section tools | S3, S4, S8 | Codex | done | see log L9 |
-| 7 | Design review, docs, exit criteria | S5–S8 | Opus | pending | |
+| 7 | Design review, polish, docs, exit criteria | S5–S8 | Opus + Codex | in progress | see log L10 |
 
 ## Log
 
@@ -158,3 +158,19 @@ State: **en curso** (started 2026-11-25)
   `tests/viewer-tools.test.ts` RED then GREEN; e2e extended (point series
   chart, outside message, section chart with three series, caption follows
   the range, range keeps focus). Unit suite 197.
+- L10 (2026-11-25): visual review (Opus, browser pane, 1024 px and 390 px,
+  both themes). Defect found and fixed: every bitmap was mirrored across
+  the diagonal because deck.gl `BitmapLayer` expects four corners as
+  [[left, bottom], [left, top], [right, top], [right, bottom]] and the
+  viewer passed [SW, SE, NE, NW]; the north–south demo channel was drawn
+  east–west. `src/ui/viewer/bounds.ts` (`bitmapCorners`) with a unit test.
+  CI run 45680389406 failed because the e2e clicked the clipped rounded
+  corner of the map card; the "outside" click now uses (20, mid-height)
+  and the long viewer tests have explicit timeouts. Polish (Codex):
+  full-width range on narrow screens; refit on resize until the user pans
+  or zooms; wrapping quantity/tool controls; panel order (scenario, run,
+  view, charts, sources); provenance as a definition list with status
+  chips; compact legend (sources replaced by a pointer to the panel at
+  ≤ 800 px); one time format "mm:ss (N s)"; wet data uses ramp stops 1–4
+  so shallow water stays visible; hillshade display stretch to
+  [0.25, 0.85] (planar synthetic slopes otherwise render black and white).
