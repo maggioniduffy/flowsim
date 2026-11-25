@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "e2e": "playwright test",
-    "verify": "node verification/cli.mjs"
+    "verify": "node verification/cli.mjs",
+    "scenario": "node scenarios/cli.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",
