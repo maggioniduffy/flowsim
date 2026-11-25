@@ -11,7 +11,8 @@ State: **en curso** (started 2026-11-24; phase 2 passed).
 2. **Catchment clip**: user polygon (GeoJSON) or outlet point + derived
    catchment; reprojection to a metric CRS (UTM zone of the area) and
    resampling to the solver grid. Cells outside the catchment are walls or
-   inactive.
+   inactive. Polygon clip, UTM and resampling done in slice 3; the
+   outlet-derived catchment is not done yet.
 3. **Manning map**: constant, or raster/land-cover lookup table. Every
    default `n` value carries its literature source; otherwise "sin
    verificar".
@@ -120,10 +121,56 @@ before its fix; GREEN after. Full unit suite 55 tests, lint, typecheck and
 build green. The writer emitted Int16 pixels as one byte each, so that test
 rewrites the strip in memory. Commit `939a568`.
 
+## Slice 3 — Clip, UTM projection and resampling
+
+`demToGrid` in `src/terrain/clip.ts` turns an EPSG:4326 `Dem` and a GeoJSON
+`Polygon`/`MultiPolygon` (lon, lat; holes supported, even-odd rule) into the
+solver `Grid` and bed `z`, index `j * nx + i` with `j = 0` south, in the UTM
+zone of the polygon's bounding-box centre (overridable). Polygon edges are
+densified to at most half a cell before projection. The grid is the projected
+bounding box plus one cell, with its origin snapped to multiples of the cell
+size; `maxCells` (default 4,000,000) is a memory guard.
+
+- **Projection:** in-repo Krüger series to sixth order, forward and inverse
+  (`src/terrain/utm.ts`), after C. F. F. Karney (2011), "Transverse Mercator
+  with an accuracy of a few nanometers", J. Geodesy 85:475–485. proj4js
+  2.23.0 (MIT, LICENSE.md read on GitHub master) was not used: it adds two
+  dependencies for one projection. Constants checked on 2026-11-25 against
+  the EPSG registry API: ellipsoid 7030 (a = 6378137 m, 1/f =
+  298.257223563) and conversion 16119 "UTM zone 19S" (k0 = 0.9996, false
+  easting 500,000 m, false northing 10,000,000 m, central meridian −69°).
+  Norway/Svalbard special zones and antimeridian crossings are rejected or
+  unsupported.
+- **Accuracy evidence:** 16 points from Karney's test set `TMcoords.dat`
+  (DOI 10.5281/zenodo.32470, downloaded from the GeographicLib SourceForge
+  page, not committed; WGS84, central meridian 0, k0 = 0.9996), |Δλ| ≤ 3.5°,
+  latitudes 3.6°–77.4°, plus their sign symmetries (the set covers the first
+  quadrant only). Maximum error: forward 3.73e-9 m, inverse 1.42e-14°. The
+  test set's licence could not be read (Zenodo returned 403): **sin
+  verificar**; only 16 numeric lines are embedded in the test, with citation.
+- **Resampling:** cell average of k × k bilinear samples, nodes at DEM pixel
+  centres, k = ceil(cellSize / DEM spacing) (spacing approximated with
+  111,320 m per degree, used only to choose k). The finite-volume bed is a
+  cell average; nearest neighbour makes terraces and spurious bed slopes, and
+  single-point bilinear aliases when cells are coarser than the DEM.
+- **Outside cells:** walls by elevation, `max(active z) + wallHeight`
+  (default 100 m, a numerical choice, not physical), rain factor 0, and an
+  `active` mask. The solver is unchanged. Nodata or off-DEM samples in active
+  cells throw with their count; inactive cells never sample.
+- **Open:** a closed wall ring has no outlet. The outlet (an outflow edge
+  segment or a mask-aware boundary) is decided in slice 6.
+
+Evidence (caso sintético, in-memory DEMs): `tests/utm.test.ts` and
+`tests/clip.test.ts`, 9 tests, RED (modules missing) before implementation,
+GREEN after. A plane DEM is reproduced to 1e-9 m at k = 1 (50 m cells) and
+k > 1 (300 m); active cells match an independent point-in-polygon of the
+projected polygon; holes and MultiPolygons; a CPU solver run with uniform
+rain keeps inactive cells exactly dry and conserves volume to 1e-9 relative.
+Full unit suite 64 tests, lint, typecheck and build green. Commits `fcf57e4`
+and `a43661e`.
+
 ## Later slices
 
-3. Catchment clip, reprojection to UTM and resampling to the solver grid
-   (DEM → `Grid` and `State.z`, south-up rows, metric spacing).
 4. Manning map.
 5. Hyetograph JSON.
 6. Scenario JSON v0.
