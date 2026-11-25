@@ -59,3 +59,12 @@ errors 7.2067e-8 and 9.9248e-8, respectively. These satisfy the existing
 comparison tolerances before and after the change. The CPU datum test passed
 before the change with maximum (h, hu, hv) differences of (6.7057e-14,
 5.1292e-14, 0) and (2.3426e-13, 3.8947e-13, 0) for orders 1 and 2.
+
+Gate re-run after the datum change: full protocol, both orders, CPU and GPU
+(SwiftShader), [run 45534222569](https://github.com/maggioniduffy/flowsim/actions/runs/45534222569),
+commit `5b8cdf9`. All 20 acceptance results pass. Only four GPU metrics moved
+from the phase 2 report: lake surface error, both orders, 2.98e-8 → 2.57e-8 m
+(readback now returns the exact input bed); Thacker order 2 depth L1
+0.0011146 → 0.0011127 and velocity L1 0.0021699 → 0.0021687 (its minimum
+cell bed is not zero, so the datum is nonzero). `public/verification-report.json`
+is not replaced.
