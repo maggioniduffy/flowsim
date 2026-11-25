@@ -38,6 +38,8 @@ test('viewer runs the demo and translates its provenance', async ({ page }) => {
   await expect(page.getByRole('status').filter({ hasText: 'Fuera de la cuenca' })).toBeVisible();
   await page.getByRole('button', { name: 'Sección', exact: true }).click();
   await canvas.click({ position: { x: box.width / 2 - 20, y: box.height / 2 } });
+  // Separate the endpoints in time so they are two clicks, not a double tap.
+  await page.waitForTimeout(600);
   await canvas.click({ position: { x: box.width / 2 + 20, y: box.height / 2 } });
   const section = page.getByRole('img', { name: /Sección transversal/ });
   await expect(section).toBeVisible();

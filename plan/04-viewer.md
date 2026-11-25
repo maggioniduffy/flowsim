@@ -1,6 +1,6 @@
 # Phase 4 — Viewer
 
-State: **en curso** (started 2026-11-25)
+State: **completa** (2026-11-25, pending the final CI run named in L11)
 
 ## Tasks
 
@@ -55,7 +55,7 @@ State: **en curso** (started 2026-11-25)
 | 4 | Viewer page: map, hillshade, notice, provenance, i18n | S1, S5–S7 | Codex + verifier (deps) | done (review fixes in 5) | see log L6 |
 | 5 | Playback timeline and envelope views | S1, S2, S8 | Codex | done | see log L7 |
 | 6 | Point series and cross-section tools | S3, S4, S8 | Codex | done | see log L9 |
-| 7 | Design review, polish, docs, exit criteria | S5–S8 | Opus + Codex | in progress | see log L10 |
+| 7 | Design review, polish, docs, exit criteria | S5–S8 | Opus + Codex | done | see log L10–L11 |
 
 ## Log
 
@@ -174,3 +174,30 @@ State: **en curso** (started 2026-11-25)
   ≤ 800 px); one time format "mm:ss (N s)"; wet data uses ramp stops 1–4
   so shallow water stays visible; hillshade display stretch to
   [0.25, 0.85] (planar synthetic slopes otherwise render black and white).
+- L11 (2026-11-25): CI run 45681565747 failed only at the section step:
+  the e2e's two section clicks 40 px apart were read by deck.gl as a
+  double tap (zoom), so no click reached the tool. Double-click zoom is
+  now off on the viewer map (wheel, pinch, keyboard and drag still zoom),
+  and the e2e pauses between the endpoints. Local run of
+  `e2e/viewer.spec.ts`: 3 passed. README gains a Viewer section.
+
+## Exit criteria check (2026-11-25)
+
+- "Playwright e2e covering playback, point series, cross-section, notice
+  present, language toggle": met by `e2e/viewer.spec.ts` (demo run; step
+  back, range to 0, play and pause, keyboard ArrowLeft; envelope view;
+  point series chart and outside message; cross-section chart with three
+  series following the range; notice present with no control; language
+  toggle with `<html lang>`; CPU fallback; 390 px dark without horizontal
+  scroll and a usable range).
+- Tasks 1–7: 1 met, with "depth rendered directly from the GPU buffer" not
+  done by decision (deck.gl draws with WebGL2; see Decisions); 2–7 met.
+  Task 6 for the demo: every input shows source and period ("caso
+  sintético"). For loaded scenarios, catchment and Manning periods come
+  out empty from `buildScenario` and are shown as "período sin indicar".
+
+Open items carried forward: CPU/GPU drift in long real-terrain runs (phase
+3); time of max is not shown (f32, see L8); catchment and Manning periods
+are missing from the scenario format (phase 5 contract); GLO-30 in-browser
+fetch not done by decision; `image-size` advisory via deck.gl geo-layers
+(L6); viewer chunk 1.08 MB (305 kB gzip), loaded only on `/viewer`.

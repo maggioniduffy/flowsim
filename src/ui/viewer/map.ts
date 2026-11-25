@@ -30,7 +30,7 @@ export function createMap(map: HTMLDivElement, legend: HTMLElement, caption: HTM
   let interacted = false;
   const deck = new Deck({ parent: map, views: new MapView({ repeat: false }),
     initialViewState: { longitude: -68.13, latitude: -38.91, zoom: 10 },
-    controller: true, layers: [], onViewStateChange: ({ interactionState }) => {
+    controller: { doubleClickZoom: false }, layers: [], onViewStateChange: ({ interactionState }) => {
       if (interactionState.isDragging || interactionState.isZooming) interacted = true;
     }, onClick: info => {
       if (info.coordinate) onClick([info.coordinate[0], info.coordinate[1]]);
