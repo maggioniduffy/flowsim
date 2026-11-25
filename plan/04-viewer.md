@@ -51,7 +51,7 @@ State: **en curso** (started 2026-11-25)
 |---|-------|-------|-------|--------|--------|
 | 1 | Results core: simulate, envelope, point/section sampling, geo | S1–S4 | Codex | done | see log L3 |
 | 2 | GPU envelope kernel (`enableEnvelope`/`readEnvelope`) | S2 | Codex + verifier | done | see log L4 |
-| 3 | Synthetic demo scenario and file loaders | S6 | Codex | pending | |
+| 3 | Synthetic demo scenario and file loaders | S6 | Codex | done | see log L5 |
 | 4 | Viewer page: map, hillshade, notice, provenance, i18n | S1, S5–S7 | Codex + verifier (deps) | pending | |
 | 5 | Playback timeline and envelope views | S1, S2, S8 | Codex | pending | |
 | 6 | Point series and cross-section tools | S3, S4, S8 | Codex | pending | |
@@ -85,3 +85,17 @@ State: **en curso** (started 2026-11-25)
   h·|u| within 1e-4; speed only checked finite); results from CI. Unit
   suite 177, lint, typecheck green. Risk item 3 (shared solver class,
   additive API): independent read-only review by DeepSeek.
+  CI run 45676912362 (SwiftShader): max |Δ| max h 1.4e-8 m, max h·|u|
+  4.7e-11 m²/s, max speed 4.6e-9 m/s, time of max 0.
+- L5 (2026-11-25): slice 3 done. `src/demo/demo-scenario.ts` generates a
+  60 × 60 EPSG:4326 GeoTIFF in code (synthetic V valley draining south,
+  placed at real coordinates near Neuquén; every label says "caso
+  sintético"), the frozen demo scenario (30 mm/h for 600 s, Manning 0.035
+  "sin verificar", outputs every 60 s to 1,800 s) and `buildDemo()`.
+  `src/results/load.ts`: `fileLoader` (uri basename → chosen file; missing
+  and ambiguous errors) and `loadScenarioFiles` (exactly one JSON).
+  Finding: `buildScenario` leaves the catchment and Manning `period` empty;
+  the demo fills "caso sintético", and the viewer must show "período sin
+  indicar" for empty periods. Evidence: `tests/demo-scenario.test.ts`,
+  `tests/results-load.test.ts`, RED then GREEN; the demo drains after the
+  storm on CPU. Unit suite 182 tests.
