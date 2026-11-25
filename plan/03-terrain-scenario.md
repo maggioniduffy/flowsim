@@ -6,8 +6,8 @@ State: **en curso** (started 2026-11-24; phase 2 passed).
 
 1. **DEM input**: GeoTIFF reader in the browser (library choice and its
    licence checked at the start of the phase). Copernicus DEM GLO-30 tiles
-   as the default global source; licence and attribution text: **sin
-   verificar** until checked against the Copernicus licence page.
+   as the default global source. Reader and licence/attribution check done
+   in slice 2 (below); real tiles are not used yet.
 2. **Catchment clip**: user polygon (GeoJSON) or outlet point + derived
    catchment; reprojection to a metric CRS (UTM zone of the area) and
    resampling to the solver grid. Cells outside the catchment are walls or
@@ -68,3 +68,64 @@ from the phase 2 report: lake surface error, both orders, 2.98e-8 → 2.57e-8 m
 0.0011146 → 0.0011127 and velocity L1 0.0021699 → 0.0021687 (its minimum
 cell bed is not zero, so the datum is nonzero). `public/verification-report.json`
 is not replaced.
+
+## Slice 2 — GeoTIFF DEM reader
+
+`readDem` in `src/terrain/dem.ts` reads one band of a GeoTIFF into a north-up,
+row-major (row 0 = north) Float64 elevation grid. It returns nodata cells as
+`NaN` with their count (Float32 rasters also match the Float32-rounded
+GDAL_NODATA value), the CRS EPSG code and kind (geographic, projected or
+unknown), a pixel-corner geotransform (PixelIsPoint tie points shifted by half
+a pixel), and the caller's source metadata unchanged. It accepts an optional
+pixel window and a `maxCells` guard (default 3600 × 3600, one GLO-30 tile; a
+memory guard, not a physical constant). It rejects multi-band rasters, rotated
+or sheared transforms, missing georeferencing and invalid windows. It does not
+convert to the solver grid: that is slice 3.
+
+Library: `geotiff` (geotiff.js) 3.0.5, pinned. Licence MIT, from the LICENSE
+file on the repository's `master` branch
+(https://github.com/geotiffjs/geotiff.js/blob/master/LICENSE): "The MIT
+License (MIT)", "Copyright (c) 2015 EOX IT Services GmbH". Its runtime
+dependencies, with licences as declared in npm registry metadata and the
+lockfile (their LICENSE files were not read; **sin verificar** beyond that):
+lerc 3.0.0 (Apache-2.0), pako 2.2.0 (MIT AND Zlib), zstddec 0.2.0 (MIT AND
+BSD-3-Clause), quick-lru 6.1.2 (MIT), xml-utils 1.10.2 (CC0-1.0), web-worker
+1.5.0 (Apache-2.0), parse-headers 2.0.6 (MIT), @petamoriken/float16 3.9.3
+(MIT). The app does not import `src/terrain` yet, so the bundle is unchanged.
+
+Copernicus DEM GLO-30, checked 2026-11-25:
+
+- Required attribution, verbatim from the CDSE COP-DEM collection page
+  (https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM):
+  "© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided
+  under COPERNICUS by the European Union and ESA; all rights reserved". For
+  modified data the same page gives "produced using Copernicus WorldDEM-30"
+  followed by that text. Stored as `COPERNICUS_GLO30`.
+- Period: same page, "acquired by the TanDEM-X mission between 2011 and
+  2015"; it also notes gap-filled tiles with older sensing dates.
+- Product Handbook v6.1, Table 1
+  (https://dataspace.copernicus.eu/sites/default/files/media/files/2026-10/geo1988-copernicusdem-spe-002_producthandbook_i6.1.pdf):
+  horizontal WGS84-G1150 (EPSG 4326), vertical EGM2008 (EPSG 3855), 32-bit
+  float GeoTIFF (DGED), 1°×1° tiles, NoData −32,767 "(EEA-10 only)".
+- Licence: "Licence for the use of the Copernicus WorldDEM-30" (free and
+  open), https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Data/DEM/resources/license/License-COPDEM-30.pdf.
+  Read by the research agent only: **sin verificar** until read in full
+  before the first real tile is used. Cloud Optimized GeoTIFF delivery is
+  stated only for the AWS Open Data mirror, not by the handbook.
+
+Evidence (synthetic fixtures written in memory with geotiff's
+`writeArrayBuffer`; caso sintético): `tests/dem.test.ts`, 10 tests, RED before
+the module existed and RED for the Float32 nodata case (count 0 instead of 2)
+before its fix; GREEN after. Full unit suite 55 tests, lint, typecheck and
+build green. The writer emitted Int16 pixels as one byte each, so that test
+rewrites the strip in memory. Commit `939a568`.
+
+## Later slices
+
+3. Catchment clip, reprojection to UTM and resampling to the solver grid
+   (DEM → `Grid` and `State.z`, south-up rows, metric spacing).
+4. Manning map.
+5. Hyetograph JSON.
+6. Scenario JSON v0.
+7. GLO-30 end to end on CPU and GPU (exit criteria), with source and period
+   displayed.
