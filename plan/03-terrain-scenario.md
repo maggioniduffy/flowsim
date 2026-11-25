@@ -201,9 +201,35 @@ Unit suite 71 tests, lint, typecheck and build green. The phase 2 gate was
 not re-run for this change; it runs on CI with the phase-end PR. Commit
 `72f926b`.
 
-## Later slices
+## Slice 5 — Hyetograph JSON
 
-5. Hyetograph JSON.
+`src/core/hyetograph.ts`: `parseHyetograph` validates format v0 (draft,
+finalized in phase 5) and returns a frozen copy; `hyetographToRain` converts
+to the solver's piecewise-constant `Rain` (m/s = mm/h ÷ 3,600,000) and
+appends a zero point at `durationS`; `totalDepthMm` gives the depth for
+display.
+
+```json
+{ "version": 0, "source": "caso sintético", "period": "example",
+  "returnPeriodYears": null, "durationS": 3600, "verified": false,
+  "series": [{ "t_s": 0, "intensity_mm_h": 20 },
+             { "t_s": 600, "intensity_mm_h": 60 }] }
+```
+
+`source` is required; `verified` defaults to false, so the UI shows "sin
+verificar" unless the author asserts a checked source. `t_s` starts at 0,
+increases strictly and stays below `durationS`; intensities are finite and
+≥ 0; unknown keys are rejected. Errors are `RangeError`s that start with the
+JSON path.
+
+Evidence (caso sintético): `tests/hyetograph.test.ts`, 25 tests, RED (module
+missing) then GREEN: exact unit conversion, the appended zero, `valueAt` at
+block edges, total depth, one test per validation rule, and a CPU run on a
+clipped flat square whose volume equals depth × active area to 1e-9 relative
+at `durationS` and stays constant afterwards. Unit suite 96 tests, lint,
+typecheck and build green. Commit `b21eadb`.
+
+## Later slices
 6. Scenario JSON v0.
 7. GLO-30 end to end on CPU and GPU (exit criteria), with source and period
    displayed.
