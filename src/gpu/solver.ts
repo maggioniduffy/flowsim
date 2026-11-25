@@ -104,15 +104,18 @@ export class GpuSolver {
       );
       const packed = new Float32Array(grid.nx * grid.ny * 4),
         aux = new Float32Array(packed.length);
+      let datum = Infinity;
+      for (const bed of state.z) datum = Math.min(datum, bed);
       for (let i = 0; i < state.h.length; i++) {
-        const surface = state.h[i] + state.z[i];
+        const shiftedBed = state.z[i] - datum;
+        const surface = state.h[i] + state.z[i] - datum;
         const surfaceOffset = normalized.order === 2 && state.h[i] > 0
           ? surface - Math.fround(surface)
           : 0;
         packed.set([state.h[i], state.hu[i], state.hv[i], surfaceOffset], i * 4);
         aux.set(
           [
-            state.z[i],
+            shiftedBed,
             normalized.manning,
             normalized.rain?.factors?.[i] ?? 1,
             normalized.order === 2 ? surface : 0,
@@ -166,7 +169,7 @@ export class GpuSolver {
         reducePipeline,
         secondPipelines,
         draining,
-        Float64Array.from(state.z, Math.fround),
+        state.z.slice(),
       );
     } catch (error) {
       if (scopeOpen) await device.popErrorScope();

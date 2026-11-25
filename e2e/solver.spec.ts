@@ -73,3 +73,25 @@ test("GPU agrees with the CPU solver and CFL reduction", async ({ page }) => {
   expect(result.advance.volume).toBeCloseTo(0.8 * 0.05 + 0.4 * 0.05, 6);
   expect(result.advance.minDepth).toBeGreaterThanOrEqual(0);
 });
+
+test("GPU is independent of a synthetic elevation datum", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const path = "/e2e/solver-browser.ts";
+    const helper = await import(/* @vite-ignore */ path);
+    return helper.runDatumRegressions();
+  });
+  if (result.skipReason) test.skip(true, `WebGPU acquisition unavailable: ${result.skipReason}`);
+  console.log(`Datum regressions: ${JSON.stringify(result)}`);
+  for (const lake of result.lakes) {
+    expect(lake.discharge, `${lake.name} order ${lake.order} discharge`).toBeLessThanOrEqual(1e-6);
+    expect(lake.depthError, `${lake.name} order ${lake.order} depth`).toBeLessThanOrEqual(1e-6);
+    expect(lake.bedError, `${lake.name} order ${lake.order} bed readback`).toBe(0);
+  }
+  for (const comparison of result.comparisons) {
+    for (const field of ["h", "hu", "hv"] as const)
+      expect(comparison[field], `order ${comparison.order} ${field}`).toBeLessThanOrEqual(1e-4);
+    expect(comparison.relativeL1).toBeLessThanOrEqual(1e-4);
+  }
+});

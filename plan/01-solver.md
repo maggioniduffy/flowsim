@@ -137,6 +137,12 @@ preserves a constant wet-cell surface at rest. Reconstruction combines the
 two components in surface slopes and hydrostatic face depths; dry cells retain
 a surface at least as high as the bed.
 
+The GPU packs bed elevation relative to the minimum initial bed, calculated
+in Float64, and shifts the initial surface by the same datum before Float32
+rounding. The order-2 surface offset is relative to that shifted surface.
+Readback retains the original Float64 bed. For a zero minimum bed, the packed
+values are unchanged. This is a numerical representation, not site data.
+
 The Phase 1 browser suite ran both orders on seven scenarios in local
 Chromium using SwiftShader. Across the fourteen comparisons, the largest
 absolute depth difference was below 5.5e-7 m. The largest absolute momentum
