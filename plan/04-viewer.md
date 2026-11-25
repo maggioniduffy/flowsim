@@ -53,7 +53,7 @@ State: **en curso** (started 2026-11-25)
 | 2 | GPU envelope kernel (`enableEnvelope`/`readEnvelope`) | S2 | Codex + verifier | done | see log L4 |
 | 3 | Synthetic demo scenario and file loaders | S6 | Codex | done | see log L5 |
 | 4 | Viewer page: map, hillshade, notice, provenance, i18n | S1, S5–S7 | Codex + verifier (deps) | done (review fixes in 5) | see log L6 |
-| 5 | Playback timeline and envelope views | S1, S2, S8 | Codex | pending | |
+| 5 | Playback timeline and envelope views | S1, S2, S8 | Codex | done | see log L7 |
 | 6 | Point series and cross-section tools | S3, S4, S8 | Codex | pending | |
 | 7 | Design review, docs, exit criteria | S5–S8 | Opus | pending | |
 
@@ -118,3 +118,16 @@ State: **en curso** (started 2026-11-25)
   slice 5: hillshade mapped onto the relief ramp inverted (lit slopes
   dark); catchment and outlet drawn in the reserved accent; dry threshold
   not taken from `normalizeOptions`; `viewer.ts` too dense to extend.
+- L7 (2026-11-25): slice 5 done. Slice 4 review fixes: hillshade maps lit
+  slopes to the lightest relief stop (stops ordered by relative
+  luminance, both themes); catchment outline in `--text`, outlet in
+  `--water` with `--casing`; dry threshold from `normalizeOptions`;
+  viewer split into `map`, `timeline`, `quantities`, `theme-colours`
+  modules with a cached hillshade. Playback: quantity control (depth,
+  velocity, max depth, max velocity, max h·|u|; scale = envelope max over
+  active cells), host-style timeline (back, play/pause, next, range,
+  mm:ss timestamp), `data-quantity` / `data-frame-time` hooks, legend shows
+  the envelope span for max views. Evidence: `tests/viewer-playback.test.ts`
+  RED then GREEN; e2e extended (step back, range to 0, play advances,
+  envelope view, keyboard ArrowLeft). Unit suite 193. CI slice 4 run
+  45678547142 green (viewer e2e on SwiftShader).

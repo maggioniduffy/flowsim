@@ -1,0 +1,107 @@
+import { Deck, MapView, WebMercatorViewport, type Layer } from '@deck.gl/core';
+import { BitmapLayer, PathLayer, ScatterplotLayer } from '@deck.gl/layers';
+import { TileLayer } from '@deck.gl/geo-layers';
+import { cellCentre, gridCorners } from '../../results/geo';
+import type { RunResult } from '../../results/simulate';
+import type { BuiltScenario } from '../../scenario/build';
+import { element } from '../dom';
+import { viewerStrings, type Language } from '../i18n';
+import { colourGrid } from './colormap';
+import { hillshade } from './hillshade';
+import { quantityMaximum, quantityValues, type Quantity } from './quantities';
+import { orderByLuminance, ramp, themeColour } from './theme-colours';
+
+type Theme = 'light' | 'dark';
+const key = (import.meta.env.VITE_CARTO_KEY ?? '').trim();
+function canvas(pixels: Uint8ClampedArray, nx: number, ny: number): HTMLCanvasElement {
+  const image = document.createElement('canvas');
+  image.width = nx;
+  image.height = ny;
+  image.getContext('2d')!.putImageData(new ImageData(pixels, nx, ny), 0, 0);
+  return image;
+}
+
+/** Create a persistent map and its scenario/theme hillshade cache. */
+export function createMap(map: HTMLDivElement, legend: HTMLElement, caption: HTMLElement) {
+  const deck = new Deck({ parent: map, views: new MapView({ repeat: false }),
+    initialViewState: { longitude: -68.13, latitude: -38.91, zoom: 10 },
+    controller: true, layers: [] });
+  let cachedScenario: BuiltScenario | undefined;
+  let cachedTheme: Theme | undefined;
+  let relief: HTMLCanvasElement;
+  return (built: BuiltScenario | undefined, result: RunResult | undefined, frameIndex: number,
+    quantity: Quantity, dry: number, language: Language, theme: Theme, fit = false) => {
+    const layers: Layer[] = [];
+    const t = viewerStrings[language];
+    const fmt = (v: number) => new Intl.NumberFormat(language, { maximumFractionDigits: 2 }).format(v);
+    if (key) layers.push(new TileLayer({ id: 'basemap',
+      data: `https://basemaps.cartocdn.com/rastertiles/${theme === 'light' ? 'light_all' : 'dark_all'}/{z}/{x}/{y}@2x.png?key=${encodeURIComponent(key)}`,
+      tileSize: 256, minZoom: 0, maxZoom: 18,
+      renderSubLayers: props => {
+        const [[w, s], [e, n]] = props.tile.boundingBox as [[number, number], [number, number]];
+        return new BitmapLayer({ id: props.id, image: props.data as ImageBitmap | null, bounds: [w, s, e, n] });
+      } }));
+    caption.replaceChildren();
+    if (key) {
+      const osm = element('a', '© OpenStreetMap contributors');
+      osm.href = 'https://www.openstreetmap.org/copyright';
+      const carto = element('a', '© CARTO');
+      carto.href = 'https://carto.com/attributions';
+      caption.append(osm, document.createTextNode(' '), carto);
+    } else caption.textContent = t.background;
+    legend.replaceChildren();
+    map.dataset.frameTime = '';
+    map.dataset.quantity = quantity;
+    if (built) {
+      const { terrain, grid } = built;
+      const corners = gridCorners(terrain);
+      const bounds = corners as [[number, number], [number, number], [number, number], [number, number]];
+      if (fit) {
+        const xs = corners.map(p => p[0]);
+        const ys = corners.map(p => p[1]);
+        const vp = new WebMercatorViewport({ width: Math.max(map.clientWidth, 100),
+          height: Math.max(map.clientHeight, 100) }).fitBounds(
+          [[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: 48 });
+        deck.setProps({ initialViewState: { longitude: vp.longitude, latitude: vp.latitude, zoom: vp.zoom } });
+      }
+      if (cachedScenario !== built || cachedTheme !== theme) {
+        const shade = hillshade(terrain.z, terrain.active, grid.nx, grid.ny, grid.dx, grid.dy);
+        relief = canvas(colourGrid(shade, terrain.active, grid.nx, grid.ny, 1,
+          orderByLuminance(ramp('relief', 4)), -1), grid.nx, grid.ny);
+        cachedScenario = built;
+        cachedTheme = theme;
+      }
+      layers.push(new BitmapLayer({ id: 'hillshade', image: relief!, bounds, opacity: key ? .55 : 1 }));
+      if (result) {
+        const max = quantityMaximum(quantity, result, terrain.active);
+        const values = quantityValues(quantity, result.frames[frameIndex], result.envelope, terrain.active, dry);
+        const rampName = quantity === 'depth' || quantity === 'maxDepth' ? 'rain' : 'debris';
+        layers.push(new BitmapLayer({ id: 'result', image: canvas(colourGrid(values, terrain.active,
+          grid.nx, grid.ny, max, ramp(rampName, 5), 0), grid.nx, grid.ny), bounds }));
+        const bar = element('div', undefined, 'legend-ramp');
+        bar.style.background = `linear-gradient(to right, ${Array.from({ length: 5 }, (_, i) => `var(--${rampName}-${i})`).join(', ')})`;
+        const ticks = element('div', undefined, 'legend-ticks num');
+        ticks.append(element('span', '0'), element('span', fmt(max / 2)), element('span', fmt(max)));
+        const sources = built.provenance.map(p => `${t[p.input]}: ${p.source} · ${p.period || t.missing}`).join(' | ');
+        const time = result.times[frameIndex];
+        const timeText = quantity.startsWith('max') ? `${t.envelope} 0–${fmt(result.times.at(-1)!)} s`
+          : `t = ${fmt(time)} s (${Math.floor(time / 60)}:${String(Math.floor(time % 60)).padStart(2, '0')})`;
+        legend.append(element('strong', t[quantity]), bar, ticks,
+          element('p', `${t.source}: ${sources}`), element('p', timeText, 'num'));
+        map.dataset.frameTime = String(time);
+      }
+      layers.push(new PathLayer({ id: 'catchment',
+        data: built.scenario.terrain.catchment.coordinates.map(path => ({ path })),
+        getPath: d => d.path as [number, number][], getColor: [...themeColour('text'), 204],
+        getWidth: 2, widthUnits: 'pixels' }));
+      const k = built.outlet.index;
+      layers.push(new ScatterplotLayer({ id: 'outlet',
+        data: [{ position: cellCentre(terrain, k % grid.nx, Math.floor(k / grid.nx)) }],
+        getPosition: d => d.position, getRadius: 5, radiusUnits: 'pixels',
+        getFillColor: themeColour('water'), stroked: true, getLineColor: themeColour('casing'),
+        lineWidthMinPixels: 2 }));
+    }
+    map.dataset.deckLayers = layers.filter(l => l.id !== 'basemap').map(l => l.id).join(' ');
+    deck.setProps({ layers });
+  };
+}
