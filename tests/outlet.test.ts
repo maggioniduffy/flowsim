@@ -4,7 +4,7 @@ import { ReferenceSolver } from "../src/cpu/reference-solver";
 import { demToGrid } from "../src/terrain/clip";
 import type { Dem } from "../src/terrain/dem";
 import { openOutlet } from "../src/terrain/outlet";
-import { fromUtm, toUtm } from "../src/terrain/utm";
+import { fromUtm } from "../src/terrain/utm";
 
 function terrain(flat = false) {
   const width = 200, height = 200, pixel = 0.001;
@@ -25,33 +25,56 @@ function terrain(flat = false) {
   ]] }, { cellSize: 200 });
 }
 
-it("opens precisely the inactive cells on the nearest edge walk", () => {
-  const t = terrain();
-  const point = { lon: -68.1, lat: -39 };
-  const p = toUtm(point.lon, point.lat, t.crs.zone, t.crs.south);
-  const i = Math.floor((p.easting - t.origin.easting) / t.grid.dx);
-  const j = Math.floor((p.northing - t.origin.northing) / t.grid.dy);
-  const index = j * t.grid.nx + i;
-  const distances = [i, t.grid.nx - i - 1, j, t.grid.ny - j - 1];
-  const direction = distances.indexOf(Math.min(...distances));
-  const edges = ["left", "right", "bottom", "top"];
-  const steps = [-1, 1, -t.grid.nx, t.grid.nx];
-  const path: number[] = [];
-  for (let n = 1; n <= distances[direction]; n++) {
-    const k = index + n * steps[direction];
-    if (!t.active[k]) path.push(k);
-  }
-  expect(path.length).toBeGreaterThan(0);
+it("routes around active terrain and drains a concave catchment", () => {
+  const t = terrain(true);
+  const { nx, ny } = t.grid;
+  t.active.fill(0);
+  t.rainFactors.fill(0);
+  t.z.fill(200);
+  for (let j = 1; j < ny - 1; j++)
+    for (let i = 1; i < nx - 1; i++) {
+      const active = j <= 3 || i === 1 || i === nx - 2;
+      if (active) {
+        const k = j * nx + i;
+        t.active[k] = 1;
+        t.rainFactors[k] = 1;
+        t.z[k] = 100;
+      }
+    }
+  t.activeCount = t.active.reduce((a, b) => a + b, 0);
+  const index = 3 * nx + Math.floor(nx / 2);
+  const point = fromUtm(t.origin.easting + (index % nx + 0.5) * t.grid.dx,
+    t.origin.northing + (3.5) * t.grid.dy, t.crs.zone, t.crs.south);
   const outlet = openOutlet(t, point);
-  expect(outlet).toEqual({ index, edge: edges[direction], path, auto: false });
-  let previous = t.z[index];
-  for (const k of path) {
-    expect(t.z[k]).toBeLessThanOrEqual(previous);
-    expect(t.z[k]).toBeLessThanOrEqual(t.z[index]);
-    expect(t.rainFactors[k]).toBe(0);
+  expect(outlet.index).toBe(index);
+  let previous = index;
+  for (const k of outlet.path) {
     expect(t.active[k]).toBe(0);
-    previous = t.z[k];
+    expect(t.rainFactors[k]).toBe(0);
+    expect(t.z[k]).toBe(t.z[index]);
+    expect(Math.abs(k % nx - previous % nx) +
+      Math.abs(Math.floor(k / nx) - Math.floor(previous / nx))).toBe(1);
+    previous = k;
   }
+  expect(outlet.path.length).toBeGreaterThan(0);
+  expect(previous % nx === 0 || previous % nx === nx - 1 ||
+    previous < nx || previous >= nx * (ny - 1)).toBe(true);
+  const state = createState(t.grid);
+  state.z.set(t.z);
+  const rain = 0.01, duration = 300;
+  const solver = new ReferenceSolver(t.grid, state, {
+    rain: { series: [{ time: 0, value: rain }], factors: t.rainFactors },
+    boundaries: { [outlet.edge]: { type: "outflow" } },
+  });
+  solver.advance(duration);
+  expect(totalVolume(state, t.grid)).toBeLessThan(
+    rain * duration * t.activeCount * t.grid.dx * t.grid.dy);
+});
+
+it("rejects an explicit interior outlet", () => {
+  const t = terrain(true);
+  expect(() => openOutlet(t, { lon: -68.1, lat: -39 })).toThrowError(
+    new RangeError("Outlet must be on the catchment boundary"));
 });
 
 it("rejects points in a wall or outside the grid", () => {

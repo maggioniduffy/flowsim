@@ -10,7 +10,7 @@ export interface Outlet {
   auto: boolean;
 }
 
-/** Open a numerical, non-rising channel through the surrounding walls. */
+/** Open a level numerical channel through inactive cells to a grid edge. */
 export function openOutlet(
   terrain: ClippedTerrain,
   point?: { lon: number; lat: number },
@@ -38,22 +38,47 @@ export function openOutlet(
       if (boundary && (index < 0 || terrain.z[k] < terrain.z[index])) index = k;
     }
   }
-  const i = index % nx;
-  const j = Math.floor(index / nx);
-  const distances = [i, nx - 1 - i, j, ny - 1 - j];
-  const direction = distances.indexOf(Math.min(...distances));
-  const edges: Edge[] = ["left", "right", "bottom", "top"];
-  const steps = [-1, 1, -nx, nx];
-  const path: number[] = [];
-  let bed = terrain.z[index];
-  for (let n = 1; n <= distances[direction]; n++) {
-    const k = index + n * steps[direction];
-    if (terrain.active[k]) bed = Math.min(bed, terrain.z[k]);
-    else {
-      // This running minimum is numerical, not a surveyed channel bed.
-      terrain.z[k] = bed;
-      path.push(k);
+  const edgeAt = (k: number): Edge | undefined => {
+    const i = k % nx, j = Math.floor(k / nx);
+    if (i === 0) return "left";
+    if (i === nx - 1) return "right";
+    if (j === 0) return "bottom";
+    if (j === ny - 1) return "top";
+  };
+  const neighbours = (k: number): number[] => {
+    const i = k % nx, j = Math.floor(k / nx);
+    return [i > 0 ? k - 1 : -1, i < nx - 1 ? k + 1 : -1,
+      j > 0 ? k - nx : -1, j < ny - 1 ? k + nx : -1]
+      .filter((n) => n >= 0);
+  };
+  const startEdge = edgeAt(index);
+  if (startEdge) return { index, edge: startEdge, path: [], auto: !point };
+  const parents = new Int32Array(nx * ny).fill(-2);
+  const queue: number[] = [];
+  for (const k of neighbours(index)) {
+    if (!terrain.active[k]) {
+      parents[k] = -1;
+      queue.push(k);
     }
   }
-  return { index, edge: edges[direction], path, auto: !point };
+  if (!queue.length)
+    throw new RangeError("Outlet must be on the catchment boundary");
+  let end = -1, edge: Edge | undefined;
+  for (let head = 0; head < queue.length; head++) {
+    const k = queue[head];
+    edge = edgeAt(k);
+    if (edge) { end = k; break; }
+    for (const n of neighbours(k)) {
+      if (!terrain.active[n] && parents[n] === -2) {
+        parents[n] = k;
+        queue.push(n);
+      }
+    }
+  }
+  if (!edge) throw new RangeError("Outlet has no path to the grid edge");
+  const path: number[] = [];
+  for (let k = end; k !== -1; k = parents[k]) path.push(k);
+  path.reverse();
+  for (const k of path) terrain.z[k] = terrain.z[index];
+  return { index, edge, path, auto: !point };
 }

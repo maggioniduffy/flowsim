@@ -176,3 +176,9 @@ describe("synthetic DEM clipping", () => {
       - 1)).toBeLessThan(1e-9);
   });
 });
+it("rejects an oversized grid before densifying its edges", () => {
+  const start = performance.now();
+  expect(() => demToGrid(dem(), square, { cellSize: 0.001 }))
+    .toThrowError(new RangeError("Grid exceeds maxCells"));
+  expect(performance.now() - start).toBeLessThan(500);
+});

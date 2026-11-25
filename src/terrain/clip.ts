@@ -131,6 +131,23 @@ export function demToGrid(
     const projected = toUtm(p[0], p[1], zone, south);
     return { x: projected.easting, y: projected.northing };
   };
+  let vertexMinX = Infinity, vertexMaxX = -Infinity;
+  let vertexMinY = Infinity, vertexMaxY = -Infinity;
+  for (const ring of rings)
+    for (const vertex of ring) {
+      const p = project(vertex);
+      vertexMinX = Math.min(vertexMinX, p.x);
+      vertexMaxX = Math.max(vertexMaxX, p.x);
+      vertexMinY = Math.min(vertexMinY, p.y);
+      vertexMaxY = Math.max(vertexMaxY, p.y);
+    }
+  const vertexNx = Math.ceil(vertexMaxX / cellSize) -
+    Math.floor(vertexMinX / cellSize) + 2;
+  const vertexNy = Math.ceil(vertexMaxY / cellSize) -
+    Math.floor(vertexMinY / cellSize) + 2;
+  if (!Number.isSafeInteger(vertexNx * vertexNy) ||
+    vertexNx * vertexNy > maxCells)
+    throw new RangeError("Grid exceeds maxCells");
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
   const projectedRings = rings.map((ring) => {
     const output: Point[] = [];

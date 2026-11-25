@@ -99,7 +99,7 @@ async function gpuRun(server, built, cpu, options) {
           rain: { ...data.options.rain,
             factors: Float64Array.from(data.options.rain.factors) } };
         const result = await runGpu({ ...data, state, options }, data.dts,
-          gpu.device);
+          gpu.device, data.outputTimes);
         return { snapshots: result.snapshots,
           states: result.states.map((s) => ({ time: s.time,
             h: Array.from(s.h), hu: Array.from(s.hu),
@@ -121,6 +121,9 @@ async function main() {
   if (!["cpu", "gpu", "both"].includes(opts.backend))
     throw Error("--backend must be cpu, gpu, or both");
   const until = opts.until === undefined ? undefined : Number(opts.until);
+  if (opts.until !== undefined && (!opts.until.trim() ||
+    !Number.isFinite(until) || until < 0))
+    throw Error("--until must be finite and nonnegative");
   const maxCells = opts["max-dem-cells"] === undefined ? 3600 * 3600 :
     Number(opts["max-dem-cells"]);
   if (!Number.isSafeInteger(maxCells) || maxCells < 1)

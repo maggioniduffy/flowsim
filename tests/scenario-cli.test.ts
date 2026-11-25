@@ -66,3 +66,15 @@ it("requires an output path and supports help", () => {
   expect(missing.stderr).toContain("--out");
   expect(run("--help").status).toBe(0);
 });
+it("validates the until operand and accepts zero", () => {
+  writeFileSync(path, JSON.stringify(scenario));
+  for (const value of ["", "   ", "abc", "-1", "NaN", "Infinity"]) {
+    const result = run("--scenario", path, "--out", out, "--until", value);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("--until");
+  }
+  const zero = run("--scenario", path, "--out", out, "--until", "0");
+  expect(zero.status).toBe(0);
+  expect(JSON.parse(readFileSync(out, "utf8")).backends.cpu.snapshots
+    .map((s: { time: number }) => s.time)).toEqual([0]);
+}, 60000);

@@ -1,5 +1,6 @@
 import type { Grid, State } from "../src/core/grid";
-import type { SolverOptions } from "../src/core/scenario";
+import { clipToForcing, normalizeOptions, type SolverOptions }
+  from "../src/core/scenario";
 import { ReferenceSolver } from "../src/cpu/reference-solver";
 import { GpuSolver } from "../src/gpu/solver";
 
@@ -51,11 +52,13 @@ export function runCpu(input: Input, until = input.outputTimes.at(-1)!) {
   const initial = { z: input.state.z.slice(), h: input.state.h.slice(),
     hu: input.state.hu.slice(), hv: input.state.hv.slice() };
   const solver = new ReferenceSolver(input.grid, initial, input.options);
+  const options = normalizeOptions(input.grid, initial, input.options);
   const snapshots: RunSnapshot[] = [], states: OutputState[] = [];
   const dts: number[] = [];
   for (const target of times) {
     while (solver.time < target) {
-      const dt = solver.stableDt(target - solver.time);
+      const dt = clipToForcing(options, solver.time,
+        solver.stableDt(target - solver.time));
       if (!(dt > 0) || solver.time + dt === solver.time)
         throw new Error("Time step did not advance");
       solver.step(dt);
@@ -67,13 +70,14 @@ export function runCpu(input: Input, until = input.outputTimes.at(-1)!) {
   return { snapshots, dts, states };
 }
 /** Replay reference time steps on the GPU. */
-export async function runGpu(input: Input, dts: number[], device: GPUDevice) {
+export async function runGpu(input: Input, dts: number[], device: GPUDevice,
+  outputTimes = input.outputTimes) {
   const solver = await GpuSolver.create(device, input.grid, input.state,
     input.options);
   const snapshots: RunSnapshot[] = [], states: OutputState[] = [];
   let step = 0;
   try {
-    for (const target of input.outputTimes) {
+    for (const target of outputTimes) {
       while (solver.time < target && step < dts.length)
         await solver.step(dts[step++]);
       if (Math.abs(solver.time - target) > 1e-8 * Math.max(1, target))
