@@ -1,0 +1,296 @@
+import { pointSeries, crossSection } from '../../results/sample';
+import type { LonLat } from '../../results/geo';
+import { lineChart } from '../chart';
+import { addPoint, addSectionPoint } from './tools';
+import { initGpu } from '../../gpu/device';
+import { normalizeOptions } from '../../core/scenario';
+import { buildDemo } from '../../demo/demo-scenario';
+import { loadScenarioFiles } from '../../results/load';
+import { simulate, type RunResult } from '../../results/simulate';
+import type { BuiltScenario } from '../../scenario/build';
+import { element } from '../dom';
+import { viewerStrings, type Language } from '../i18n';
+import { createMap } from './map';
+import { quantities, type Quantity } from './quantities';
+import { formatTime, renderTimeline } from './timeline';
+
+type Theme = 'light' | 'dark';
+type Context = { language: Language; theme: Theme };
+
+/** Mount the viewer and update it when the host language or theme changes. */
+export function mountViewer(container: HTMLElement, initial: Context): { update: (language: Language, theme: Theme) => void } {
+  let { language, theme } = initial;
+  let built: BuiltScenario | undefined, result: RunResult | undefined;
+  let demo = false, running = false, progress = 0, message = '', error = '', backend = '';
+  let frame = 0, dry = 0;
+  let quantity: Quantity = 'depth';
+  let tool: 'pan' | 'point' | 'section' = 'pan';
+  let points: LonLat[] = [], section: LonLat[] = [];
+  let outside = false;
+  let timer: ReturnType<typeof setInterval> | undefined;
+  let abort: AbortController | undefined;
+  const notice = element('p', '', 'notice');
+  notice.setAttribute('role', 'note');
+  notice.dataset.testid = 'site-notice';
+  const layout = element('div', undefined, 'viewer-layout');
+  const mapCard = element('section', undefined, 'viewer-map-card');
+  const map = element('div', undefined, 'viewer-map');
+  map.dataset.deckLayers = '';
+  map.dataset.frameTime = '';
+  const legend = element('div', undefined, 'map-legend');
+  const caption = element('div', undefined, 'map-caption');
+  const timeline = element('footer');
+  mapCard.append(map, legend, caption, timeline);
+  const panel = element('aside', undefined, 'viewer-panel card');
+  layout.append(mapCard, panel);
+  container.replaceChildren(notice, layout);
+  const drawMap = createMap(map, legend, caption, coordinate => {
+    if (!result || !built || tool === 'pan') return;
+    if (tool === 'point') {
+      outside = !pointSeries(result, built, ...coordinate);
+      if (!outside) points = addPoint(points, coordinate);
+    } else section = addSectionPoint(section, coordinate);
+    render();
+  });
+  const fmt = (v: number) => new Intl.NumberFormat(language, { maximumFractionDigits: 2 }).format(v);
+  function stop(): void {
+    if (timer !== undefined) clearInterval(timer);
+    timer = undefined;
+  }
+  function seek(index: number): void {
+    if (!result) return;
+    frame = Math.max(0, Math.min(index, result.frames.length - 1));
+    if (frame === result.frames.length - 1) stop();
+    renderMap();
+  }
+  function toggle(): void {
+    if (!result) return;
+    if (timer !== undefined) stop();
+    else {
+      if (frame === result.frames.length - 1) frame = 0;
+      timer = setInterval(() => seek(frame + 1), 250);
+    }
+    renderMap();
+  }
+  function renderMap(fit = false): void {
+    drawMap(built, result, frame, quantity, dry, language, theme, fit, points, section);
+    renderCharts();
+    renderTimeline(timeline, language, result?.times ?? [], frame, timer !== undefined, seek, toggle);
+  }
+  async function run(next: BuiltScenario, isDemo: boolean, controller: AbortController): Promise<void> {
+    stop();
+    frame = 0;
+    dry = normalizeOptions(next.grid, next.state, next.options).dryThreshold;
+    built = next;
+    result = undefined;
+    points = []; section = []; outside = false;
+    demo = isDemo;
+    error = '';
+    message = '';
+    running = true;
+    progress = 0;
+    abort = controller;
+    render();
+    renderMap(true);
+    try {
+      const gpu = await initGpu();
+      backend = gpu.ok ? 'GPU' : 'CPU';
+      render();
+      result = await simulate(next, {
+        backend: gpu.ok ? 'gpu' : 'cpu',
+        device: gpu.ok ? gpu.device : undefined,
+        snapshotIntervalS: 60,
+        signal: controller.signal,
+        onProgress: (time, until) => {
+          progress = until ? Math.round(time / until * 100) : 100;
+          const bar = panel.querySelector<HTMLProgressElement>('progress');
+          if (bar) {
+            bar.value = progress;
+            bar.setAttribute('aria-valuenow', String(progress));
+          }
+        },
+      });
+      frame = result.frames.length - 1;
+      message = 'done';
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') message = 'cancelled';
+      else error = e instanceof Error ? e.message : String(e);
+    } finally {
+      running = false;
+      render();
+    }
+  }
+  function loadScenario(promise: (controller: AbortController) => Promise<BuiltScenario>, isDemo: boolean): void {
+    running = true;
+    abort = new AbortController();
+    const controller = abort;
+    render();
+    void promise(controller).then(b => run(b, isDemo, controller), e => {
+      running = false;
+      error = e instanceof Error ? e.message : String(e);
+      render();
+    });
+  }
+  function renderCharts(): void {
+    const root = panel.querySelector<HTMLElement>('[data-testid="viewer-charts"]');
+    if (!root) return;
+    root.replaceChildren();
+    if (!result || !built) return;
+    const t = viewerStrings[language];
+    const sources = built.provenance.map(p => `${t[p.input]}: ${p.source} · ${p.period || t.missing}`).join(' | ');
+    const provenance = `${t.source}: ${sources}${built.provenance.some(p => !p.verified) ? ` · ${t.notice}` : ''}`;
+    if (points.length) {
+      root.append(element('h2', t.pointSeries));
+      points.forEach((point, index) => {
+        const sample = pointSeries(result!, built!, ...point);
+        if (!sample) return;
+        const card = element('section', undefined, 'point-card');
+        card.append(element('h3', `${index + 1} · ${point[0].toFixed(5)}, ${point[1].toFixed(5)}`, 'num'));
+        for (const [name, values] of [[t.depth, sample.depth], [t.speed, sample.speed],
+          [t.unitQ, sample.unitQ]] as const) {
+          card.append(lineChart({ title: name, xLabel: t.timeMin, yLabel: name, language,
+            cursorX: result!.times[frame] / 60,
+            series: [{ name, style: 'water', values: values.map((v, i) => [sample.times[i] / 60, v]) }] }));
+        }
+        card.append(element('p', `${t.envelope}: ${t.depth} ${fmt(sample.max.h)} · ${t.speed} ${fmt(sample.max.speed)} · ${t.unitQ} ${fmt(sample.max.unitQ)}`, 'num'),
+          element('p', provenance));
+        const remove = element('button', t.remove, 'pill');
+        remove.onclick = () => { points = points.filter((_, i) => i !== index); render(); };
+        card.append(remove); root.append(card);
+      });
+      const clear = element('button', t.clearPoints, 'pill');
+      clear.onclick = () => { points = []; render(); };
+      root.append(clear);
+    }
+    if (section.length === 2) {
+      const samples = crossSection(result, built, section[0], section[1], frame);
+      if (samples.length === 0) {
+        const status = element('p', t.outside);
+        status.setAttribute('role', 'status');
+        root.append(status);
+        return;
+      }
+      const length = samples[samples.length - 1].distance;
+      const chart = lineChart({ title: t.crossSection, xLabel: t.distance, yLabel: t.elevation, language,
+        series: [
+          { name: t.bed, style: 'bed', values: samples.map(s => [s.distance, s.bed]) },
+          { name: t.surface, style: 'surface', values: samples.map(s => [s.distance, s.surface]) },
+          { name: t.maxSurface, style: 'max', values: samples.map(s => [s.distance, s.maxSurface]) },
+        ] });
+      chart.append(element('p', `${formatTime(result.times[frame])} · ${t.length}: ${fmt(length)} m · ${t.sampling} ${fmt(samples.length > 1 ? (length - samples[0].distance) / (samples.length - 1) : 0)} m · ${provenance}`));
+      root.append(element('h2', t.crossSection), chart);
+    }
+  }
+  function render(): void {
+    const t = viewerStrings[language];
+    notice.textContent = t.notice;
+    panel.replaceChildren();
+    const control = element('div', undefined, 'segmented');
+    control.setAttribute('role', 'group');
+    control.setAttribute('aria-label', t.quantity);
+    for (const option of quantities) {
+      const button = element('button', t[option]);
+      button.setAttribute('aria-pressed', String(quantity === option));
+      button.onclick = () => {
+        quantity = option;
+        render();
+      };
+      control.append(button);
+    }
+    const tools = element('div', undefined, 'segmented');
+    tools.setAttribute('role', 'group');
+    tools.setAttribute('aria-label', t.tool);
+    for (const option of ['pan', 'point', 'section'] as const) {
+      const button = element('button', t[option]);
+      button.disabled = !result;
+      button.setAttribute('aria-pressed', String(tool === option));
+      button.onclick = () => { tool = option; outside = false; render(); };
+      tools.append(button);
+    }
+    panel.append(element('h2', t.scenario));
+    if (built) panel.append(element('p', built.scenario.name));
+    const demoButton = element('button', t.demo, 'pill primary');
+    demoButton.disabled = running;
+    demoButton.onclick = () => loadScenario(() => buildDemo(), true);
+    const label = element('label', t.load, 'viewer-file');
+    const input = element('input');
+    input.type = 'file';
+    input.multiple = true;
+    input.disabled = running;
+    input.accept = '.json,.tif,.tiff';
+    input.onchange = () => {
+      if (!input.files?.length) return;
+      const files = Array.from(input.files);
+      loadScenario(() => loadScenarioFiles(files), false);
+    };
+    label.append(input);
+    panel.append(demoButton, label, element('h2', t.run));
+    if (backend) panel.append(element('p', backend === 'GPU' ? 'GPU' : t.cpu));
+    if (running) {
+      const bar = element('progress');
+      bar.max = 100;
+      bar.value = progress;
+      bar.setAttribute('aria-label', t.running);
+      bar.setAttribute('aria-valuenow', String(progress));
+      const cancel = element('button', t.cancel, 'pill');
+      cancel.onclick = () => abort?.abort();
+      panel.append(bar, cancel);
+    }
+    if (message) {
+      const status = element('p', message === 'done' ? t.done : t.cancelled);
+      status.setAttribute('role', 'status');
+      panel.append(status);
+    }
+    if (error) {
+      const alert = element('p', error);
+      alert.setAttribute('role', 'alert');
+      panel.append(alert);
+    }
+    if (result?.intervalGrown) {
+      panel.append(element('p', `${t.interval}: ${fmt(result.snapshotIntervalS)} s`));
+    }
+    if (result) {
+      panel.append(element('h2', t.view), control, tools);
+      if (outside) {
+        const status = element('p', t.outside);
+        status.setAttribute('role', 'status');
+        panel.append(status);
+      }
+    }
+    const charts = element('div');
+    charts.dataset.testid = 'viewer-charts';
+    panel.append(charts);
+    if (built) {
+      const prov = element('section', undefined, 'viewer-provenance');
+      prov.dataset.testid = 'provenance';
+      prov.append(element('h2', t.provenance));
+      const list = element('dl', undefined, 'provenance-list');
+      for (const p of built.provenance) {
+        list.append(element('dt', t[p.input]));
+        const detail = element('dd');
+        detail.append(element('div', p.label && p.label !== p.source ? `${p.source} · ${p.label}` : p.source),
+          element('div', p.period || t.missing),
+          element('span', p.verified ? t.verified : t.unverified, 'provenance-chip'));
+        list.append(detail);
+      }
+      prov.append(list, element('p', built.outlet.auto ? t.outletAuto : t.outletGiven));
+      const grid = element('p', `${t.grid}: `);
+      grid.append(element('span', `${fmt(built.grid.nx)} × ${fmt(built.grid.ny)}`, 'num'));
+      const cell = element('p', `${t.cell}: `);
+      cell.append(element('span', `${fmt(built.grid.dx)} × ${fmt(built.grid.dy)}`, 'num'), document.createTextNode(' m'));
+      prov.append(grid, cell);
+      if (backend) prov.append(element('p', `${t.backend}: ${backend}`));
+      if (demo) prov.append(element('p', t.synthetic));
+      panel.append(prov);
+    }
+    renderMap();
+  }
+  render();
+  return {
+    update(nextLanguage, nextTheme) {
+      language = nextLanguage;
+      theme = nextTheme;
+      render();
+    },
+  };
+}

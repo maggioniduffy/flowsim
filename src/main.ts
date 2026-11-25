@@ -11,6 +11,7 @@ const root = document.querySelector<HTMLDivElement>("#app");
 if (!root) throw new Error("Missing app root");
 const app = root;
 const base = import.meta.env.BASE_URL;
+const isViewer = location.pathname.replace(/\/$/, "") === `${base}viewer`;
 const isVerification = location.pathname.replace(/\/$/, "") === `${base}verification`;
 const themePreference = matchMedia("(prefers-color-scheme: dark)");
 let manualTheme: "light" | "dark" | undefined;
@@ -19,6 +20,8 @@ let status: "checking" | "ready" | "fallback" | "error" = "checking";
 let adapterInfo = "";
 let limits = "";
 let report: VerificationReport | null | undefined;
+let viewer: { update: (language: Language, theme: "light" | "dark") => void } | undefined;
+const viewerContainer = document.createElement("main");
 const selection: ReportSelection = { caseId: "lake", runs: {} };
 
 function renderHome(): HTMLElement {
@@ -55,7 +58,7 @@ function render(): void {
   document.documentElement.lang = language;
   document.documentElement.dataset.theme = theme;
   document.body.dataset.gpuStatus = status;
-  document.title = isVerification ? `${verificationStrings[language].title} · flowsim` : t.title;
+  document.title = isViewer ? `${t.viewer} · flowsim` : isVerification ? `${verificationStrings[language].title} · flowsim` : t.title;
   const activeControl = document.activeElement?.getAttribute("data-testid");
   const header = element("header", undefined, "topbar");
   const brand = element("a", t.title, "pill brand");
@@ -65,6 +68,11 @@ function render(): void {
     const verification = element("a", t.verification, "pill primary");
     verification.href = `${base}verification?lang=${language}`;
     actions.append(verification);
+  }
+  if (!isViewer) {
+    const link = element("a", t.viewer, "pill");
+    link.href = `${base}viewer?lang=${language}`;
+    actions.append(link);
   }
   const themeToggle = element("button", theme === "light" ? t.darkTheme : t.lightTheme, "pill");
   themeToggle.dataset.testid = "theme-toggle";
@@ -84,8 +92,11 @@ function render(): void {
   });
   actions.append(themeToggle, toggle);
   header.append(brand, actions);
-  const view = isVerification ? verificationReportView(report, selection, language) : renderHome();
-  app.replaceChildren(header, view);
+  const view = isViewer ? viewerContainer : isVerification ? verificationReportView(report, selection, language) : renderHome();
+  if (isViewer && viewerContainer.isConnected) {
+    app.firstElementChild?.replaceWith(header);
+  } else app.replaceChildren(header, view);
+  viewer?.update(language, theme);
   if (activeControl === "theme-toggle") themeToggle.focus();
   if (activeControl === "language-toggle") toggle.focus();
 }
@@ -130,7 +141,11 @@ async function start(): Promise<void> {
     }
   }
 }
-if (isVerification) {
+if (isViewer) {
+  void import("./ui/viewer/viewer").then(({ mountViewer }) => {
+    viewer = mountViewer(viewerContainer, { language, theme: manualTheme ?? (themePreference.matches ? "dark" : "light") });
+  });
+} else if (isVerification) {
   void loadVerificationReport().then(
     (result) => { report = result; render(); },
     () => { report = null; render(); },

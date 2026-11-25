@@ -119,6 +119,32 @@ For WebGPU, pass the same initial fields to
 `destroy()` when finished. Boundary discharge is in m³/s, rain intensity
 in m/s, and forcing timestamps in seconds since the start of the run.
 
+## Viewer
+
+`npm run dev` and open `/viewer` (Spanish by default, `?lang=en` for
+English). "Ejecutar demo" builds a synthetic valley in the browser (caso
+sintético: generated terrain placed near Neuquén, Manning n sin verificar)
+and runs it on WebGPU, or on the CPU reference solver when WebGPU is not
+available. "Cargar escenario" takes a scenario JSON (format v0, see
+`src/scenario/schema.ts`) together with the rasters it names; files are
+matched by file name.
+
+After a run the map shows depth, velocity and the maximum envelopes (max
+depth, max velocity, max h·|u|). The timeline replays frames saved every
+60 s. The point tool plots depth, velocity and unit discharge at up to
+three points; the section tool draws bed, water surface and maximum water
+surface along a line. Every panel shows the inputs' sources and periods,
+and the notice "Modelo verificado con casos de referencia; sin verificar
+para sitios reales" is always visible.
+
+The background is a hillshade of the scenario DEM. A CARTO basemap is
+added only when the build variable `VITE_CARTO_KEY` holds a CARTO
+basemaps key, as in the host app; its attribution is then always shown.
+
+Programmatic use: `simulate(built, { backend, snapshotIntervalS })` in
+`src/results/simulate.ts` returns the frames and the envelope, and
+`pointSeries` / `crossSection` in `src/results/sample.ts` sample them.
+
 ## Deploy (proposal)
 
 Static assets on Cloudflare Workers, as in clima-ideas:

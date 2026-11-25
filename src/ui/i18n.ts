@@ -1,5 +1,6 @@
 export const dictionaries = {
   es: {
+    viewer: "Visor",
     verification: "Verificación",
     darkTheme: "Tema oscuro",
     lightTheme: "Tema claro",
@@ -16,6 +17,7 @@ export const dictionaries = {
     notice: "Simulador sin verificar para sitios reales.",
   },
   en: {
+    viewer: "Viewer",
     verification: "Verification",
     darkTheme: "Dark theme",
     lightTheme: "Light theme",
@@ -36,3 +38,8 @@ export type Language = keyof typeof dictionaries;
 export function initialLanguage(search: string): Language {
   return new URLSearchParams(search).get("lang") === "en" ? "en" : "es";
 }
+
+export const viewerStrings = {
+  es: { view: "Vista", sourcesInPanel: "Fuentes y período en el panel", tool: "Herramienta", pan: "Navegar", point: "Punto", section: "Sección", outside: "Fuera de la cuenca", pointSeries: "Series en puntos", crossSection: "Sección transversal", remove: "Quitar", clearPoints: "Borrar puntos", timeMin: "Tiempo (min)", unitQ: "Caudal unitario h·|u| (m²/s)", distance: "Distancia (m)", elevation: "Elevación (m)", bed: "Lecho", surface: "Superficie del agua", maxSurface: "Superficie máxima", length: "Longitud", sampling: "celda más cercana cada", timeline: "Línea de tiempo", previous: "Paso anterior", next: "Paso siguiente", play: "Reproducir", pause: "Pausar", simulationTime: "Tiempo de la simulación", quantity: "Cantidad", speed: "Velocidad (m/s)", maxDepth: "Calado máximo (m)", maxSpeed: "Velocidad máxima (m/s)", maxUnitQ: "Máx. h·|u| (m²/s)", envelope: "envolvente", notice: "Modelo verificado con casos de referencia; sin verificar para sitios reales", scenario: "Escenario", demo: "Ejecutar demo", load: "Cargar escenario (JSON + rásters)", run: "Ejecución", cpu: "CPU (WebGPU no disponible)", cancel: "Cancelar", running: "Ejecutando…", done: "Ejecución completada", cancelled: "Ejecución cancelada", provenance: "Fuentes y período", missing: "período sin indicar", unverified: "sin verificar", verified: "verificado", synthetic: "caso sintético", outletAuto: "Salida seleccionada automáticamente", outletGiven: "Salida indicada", grid: "Tamaño de grilla", cell: "Tamaño de celda", backend: "Motor", source: "Fuente", depth: "Calado (m)", background: "Fondo: sombreado del MDE del escenario", interval: "Intervalo efectivo", terrain: "Terreno", catchment: "Cuenca", manning: "Manning", storm: "Tormenta" },
+  en: { view: "View", sourcesInPanel: "Sources and period in the panel", tool: "Tool", pan: "Pan", point: "Point", section: "Section", outside: "Outside the catchment", pointSeries: "Point series", crossSection: "Cross-section", remove: "Remove", clearPoints: "Clear points", timeMin: "Time (min)", unitQ: "Unit discharge h·|u| (m²/s)", distance: "Distance (m)", elevation: "Elevation (m)", bed: "Bed", surface: "Water surface", maxSurface: "Maximum water surface", length: "Length", sampling: "nearest cell every", timeline: "Timeline", previous: "Previous step", next: "Next step", play: "Play", pause: "Pause", simulationTime: "Simulation time", quantity: "Quantity", speed: "Velocity (m/s)", maxDepth: "Max depth (m)", maxSpeed: "Max velocity (m/s)", maxUnitQ: "Max h·|u| (m²/s)", envelope: "envelope", notice: "Model verified against reference cases; unverified for real sites", scenario: "Scenario", demo: "Run demo", load: "Load scenario (JSON + rasters)", run: "Run", cpu: "CPU (WebGPU unavailable)", cancel: "Cancel", running: "Running…", done: "Run complete", cancelled: "Run cancelled", provenance: "Sources and period", missing: "period not stated", unverified: "unverified", verified: "verified", synthetic: "synthetic case", outletAuto: "Automatically selected outlet", outletGiven: "Specified outlet", grid: "Grid size", cell: "Cell size", backend: "Backend", source: "Source", depth: "Depth (m)", background: "Background: hillshade of the scenario DEM", interval: "Effective interval", terrain: "Terrain", catchment: "Catchment", manning: "Manning", storm: "Storm" },
+} as const;

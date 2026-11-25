@@ -1,6 +1,6 @@
 # Phase 4 — Viewer
 
-State: **pendiente**
+State: **completa** (2026-11-25; CI run 45682144408 green)
 
 ## Tasks
 
@@ -23,3 +23,181 @@ State: **pendiente**
 
 - Playwright e2e covering playback, point series, cross-section, notice
   present, language toggle.
+
+## Decisions (2026-11-25)
+
+- Map stack: deck.gl 9 (`@deck.gl/core`, `layers`, `geo-layers`, same
+  major as the host). Fields are read back from the solver and drawn as a
+  `BitmapLayer` placed by its four projected corners. Task 1's "depth
+  rendered directly from the GPU buffer" is not done: deck.gl draws with
+  WebGL2 and cannot bind a WebGPU buffer; grids are small, so readback is
+  cheap.
+- Basemap: hillshade computed from the scenario DEM by default. CARTO
+  raster only when `VITE_CARTO_KEY` is set (host rule, attribution
+  "© OpenStreetMap contributors © CARTO" always visible); CARTO terms beyond
+  the host's T4 summary stay **sin verificar**.
+- Scenario: a bundled synthetic demo (default, used by e2e; "caso
+  sintético") plus a file picker for a scenario JSON and its rasters.
+  Fetching GLO-30 in the browser is not part of phase 4.
+
+## Specs
+
+- S1–S7: tasks 1–7 above, verbatim.
+- S8: exit criterion above, verbatim.
+
+## Slices
+
+| # | Slice | Specs | Route | Status | Commit |
+|---|-------|-------|-------|--------|--------|
+| 1 | Results core: simulate, envelope, point/section sampling, geo | S1–S4 | Codex | done | see log L3 |
+| 2 | GPU envelope kernel (`enableEnvelope`/`readEnvelope`) | S2 | Codex + verifier | done | see log L4 |
+| 3 | Synthetic demo scenario and file loaders | S6 | Codex | done | see log L5 |
+| 4 | Viewer page: map, hillshade, notice, provenance, i18n | S1, S5–S7 | Codex + verifier (deps) | done (review fixes in 5) | see log L6 |
+| 5 | Playback timeline and envelope views | S1, S2, S8 | Codex | done | see log L7 |
+| 6 | Point series and cross-section tools | S3, S4, S8 | Codex | done | see log L9 |
+| 7 | Design review, polish, docs, exit criteria | S5–S8 | Opus + Codex | done | see log L10–L11 |
+
+## Log
+
+- L1 (2026-11-25, user): "start phase 4". Opus orchestrates; Codex Terra
+  implements; DeepSeek (opencode) explores.
+- L2 (2026-11-25, user decisions): deck.gl like the host; DEM hillshade +
+  optional CARTO; synthetic demo + file picker.
+- L3 (2026-11-25): slice 1 done. `src/results/{geo,simulate,sample}.ts`:
+  grid corners and cell lookup through `fromUtm`/`toUtm`; `simulate` runs
+  the CPU or GPU solver on a copy of the built state, saves Float32 frames
+  at a fixed interval plus the end time, and updates the envelope (max h,
+  max speed, max h·|u|, time of max h) after every step in Float64; a frame
+  memory budget (default 256 MiB) grows the interval to the smallest
+  multiple that fits. `pointSeries` and `crossSection` (nearest-cell
+  sampling every min(dx, dy)/2) read frames and envelope; inactive cells
+  return null / NaN. Evidence (caso sintético): `tests/results-*.test.ts`,
+  RED (modules missing) then GREEN; envelope equals a brute-force per-step
+  max; unit suite 177 tests, lint and typecheck green. GPU path untested
+  until slice 2.
+- L4 (2026-11-25): slice 2 done. Instead of exposing the raw state
+  buffer, `GpuSolver` gains `enableEnvelope()` / `readEnvelope()`:
+  `src/gpu/envelope.wgsl` runs in the same submission as each step (order
+  1 and 2, `step` and `advance`), with the CPU envelope rule; time is f32
+  (~1e-7 relative). `simulate` on GPU reads state only at frame times and
+  the envelope once at the end. Evidence: e2e "GPU envelope agrees with the
+  CPU solver" (8 × 6 rain case, identical steps; asserts max h and max
+  h·|u| within 1e-4; speed only checked finite); results from CI. Unit
+  suite 177, lint, typecheck green. Risk item 3 (shared solver class,
+  additive API): independent read-only review by DeepSeek.
+  CI run 45676912362 (SwiftShader): max |Δ| max h 1.4e-8 m, max h·|u|
+  4.7e-11 m²/s, max speed 4.6e-9 m/s, time of max 0.
+- L5 (2026-11-25): slice 3 done. `src/demo/demo-scenario.ts` generates a
+  60 × 60 EPSG:4326 GeoTIFF in code (synthetic V valley draining south,
+  placed at real coordinates near Neuquén; every label says "caso
+  sintético"), the frozen demo scenario (30 mm/h for 600 s, Manning 0.035
+  "sin verificar", outputs every 60 s to 1,800 s) and `buildDemo()`.
+  `src/results/load.ts`: `fileLoader` (uri basename → chosen file; missing
+  and ambiguous errors) and `loadScenarioFiles` (exactly one JSON).
+  Finding: `buildScenario` leaves the catchment and Manning `period` empty;
+  the demo fills "caso sintético", and the viewer must show "período sin
+  indicar" for empty periods. Evidence: `tests/demo-scenario.test.ts`,
+  `tests/results-load.test.ts`, RED then GREEN; the demo drains after the
+  storm on CPU. Unit suite 182 tests.
+- L6 (2026-11-25): slice 4 done. Dependencies `@deck.gl/core`, `layers`,
+  `geo-layers` pinned to 9.4.1 (host's resolved version; MIT; all
+  transitive licences permissive). `npm audit`: new high advisory in
+  `image-size` (ICNS parser DoS, GHSA-w3rx-r6r6-pgpr) via geo-layers; only
+  reached when CARTO tiles are decoded; no fix without a deck.gl downgrade;
+  accepted and noted. The pre-existing critical `tinypool` advisory is a
+  vitest dev dependency. Route `/viewer` (lazy chunk 1,077 kB, 305 kB
+  gzip), persistent `Deck` (vanilla), CARTO only with `VITE_CARTO_KEY`,
+  hillshade (Horn 1981, azimuth 315°, altitude 45°), depth of the last
+  frame with the host `--rain-*` ramp, catchment outline, outlet marker,
+  legend with sources, periods and time, fixed notice, provenance panel,
+  demo button and file picker, GPU or CPU backend with progress and
+  cancel. Host tokens added (`--casing`, `--well`, glass, ramps).
+  Evidence: `tests/viewer-{hillshade,colormap}.test.ts` RED then GREEN;
+  `e2e/viewer.spec.ts` (notice, demo run, provenance, language, CPU
+  fallback, 390 px dark). Unit suite 186. Review findings carried into
+  slice 5: hillshade mapped onto the relief ramp inverted (lit slopes
+  dark); catchment and outlet drawn in the reserved accent; dry threshold
+  not taken from `normalizeOptions`; `viewer.ts` too dense to extend.
+- L7 (2026-11-25): slice 5 done. Slice 4 review fixes: hillshade maps lit
+  slopes to the lightest relief stop (stops ordered by relative
+  luminance, both themes); catchment outline in `--text`, outlet in
+  `--water` with `--casing`; dry threshold from `normalizeOptions`;
+  viewer split into `map`, `timeline`, `quantities`, `theme-colours`
+  modules with a cached hillshade. Playback: quantity control (depth,
+  velocity, max depth, max velocity, max h·|u|; scale = envelope max over
+  active cells), host-style timeline (back, play/pause, next, range,
+  mm:ss timestamp), `data-quantity` / `data-frame-time` hooks, legend shows
+  the envelope span for max views. Evidence: `tests/viewer-playback.test.ts`
+  RED then GREEN; e2e extended (step back, range to 0, play advances,
+  envelope view, keyboard ArrowLeft). Unit suite 193. CI slice 4 run
+  45678547142 green (viewer e2e on SwiftShader).
+- L8 (2026-11-25): independent review of slice 2 (DeepSeek, read-only):
+  no defects in behaviour without the envelope, buffer index (order 1 and
+  2), WebGPU validation, resource lifetime or serialization; order 2 also
+  checked against the CPU (max h |Δ| 1.8e-8, time of max exact over 20
+  steps). Notes: `enableEnvelope()` tracks maxima from the time it is
+  called (documented in slice 6); time of max is the first f32 exceedance,
+  so on near-flat peaks the GPU may report an earlier time than the CPU
+  (demo cell with h ≈ 1.25e-4 m: 15 s vs 60 s). Time of max is therefore
+  not shown in the viewer.
+- L9 (2026-11-25): CI run 45679385670 (slice 5) failed in the viewer e2e:
+  the deck.gl canvas covered the timeline (`.viewer-map` was not
+  positioned, so the absolute canvas filled the whole card) and at 390 px
+  the quantity control (`.segmented`, `width: max-content`) widened the
+  panel's implicit grid column to 750 px. Fixed with `position: relative`
+  on `.viewer-map` and `grid-template-columns: minmax(0, 1fr)` on the
+  panel (the control scrolls inside itself, as on the verification page);
+  a local probe measured `scrollWidth` 390 after the fix.
+  Slice 6 done: `src/ui/chart.ts` (`lineChart`, shared `svgNode`; NaN
+  splits lines; playback cursor in accent with casing), tool control
+  (pan, point, section); up to 3 points with depth, velocity and h·|u|
+  series, envelope maxima (no time of max, see L8), sources and period;
+  cross-section A→B with bed, surface at t and max surface, nearest cell
+  sampling, following the scrubber; SVG timeline icons; `enableEnvelope`
+  doc comment. Evidence: `tests/chart.test.ts`,
+  `tests/viewer-tools.test.ts` RED then GREEN; e2e extended (point series
+  chart, outside message, section chart with three series, caption follows
+  the range, range keeps focus). Unit suite 197.
+- L10 (2026-11-25): visual review (Opus, browser pane, 1024 px and 390 px,
+  both themes). Defect found and fixed: every bitmap was mirrored across
+  the diagonal because deck.gl `BitmapLayer` expects four corners as
+  [[left, bottom], [left, top], [right, top], [right, bottom]] and the
+  viewer passed [SW, SE, NE, NW]; the north–south demo channel was drawn
+  east–west. `src/ui/viewer/bounds.ts` (`bitmapCorners`) with a unit test.
+  CI run 45680389406 failed because the e2e clicked the clipped rounded
+  corner of the map card; the "outside" click now uses (20, mid-height)
+  and the long viewer tests have explicit timeouts. Polish (Codex):
+  full-width range on narrow screens; refit on resize until the user pans
+  or zooms; wrapping quantity/tool controls; panel order (scenario, run,
+  view, charts, sources); provenance as a definition list with status
+  chips; compact legend (sources replaced by a pointer to the panel at
+  ≤ 800 px); one time format "mm:ss (N s)"; wet data uses ramp stops 1–4
+  so shallow water stays visible; hillshade display stretch to
+  [0.25, 0.85] (planar synthetic slopes otherwise render black and white).
+- L11 (2026-11-25): CI run 45681565747 failed only at the section step:
+  the e2e's two section clicks 40 px apart were read by deck.gl as a
+  double tap (zoom), so no click reached the tool. Double-click zoom is
+  now off on the viewer map (wheel, pinch, keyboard and drag still zoom),
+  and the e2e pauses between the endpoints. Local run of
+  `e2e/viewer.spec.ts`: 3 passed. README gains a Viewer section.
+
+## Exit criteria check (2026-11-25)
+
+- "Playwright e2e covering playback, point series, cross-section, notice
+  present, language toggle": met by `e2e/viewer.spec.ts` (demo run; step
+  back, range to 0, play and pause, keyboard ArrowLeft; envelope view;
+  point series chart and outside message; cross-section chart with three
+  series following the range; notice present with no control; language
+  toggle with `<html lang>`; CPU fallback; 390 px dark without horizontal
+  scroll and a usable range).
+- Tasks 1–7: 1 met, with "depth rendered directly from the GPU buffer" not
+  done by decision (deck.gl draws with WebGL2; see Decisions); 2–7 met.
+  Task 6 for the demo: every input shows source and period ("caso
+  sintético"). For loaded scenarios, catchment and Manning periods come
+  out empty from `buildScenario` and are shown as "período sin indicar".
+
+Open items carried forward: CPU/GPU drift in long real-terrain runs (phase
+3); time of max is not shown (f32, see L8); catchment and Manning periods
+are missing from the scenario format (phase 5 contract); GLO-30 in-browser
+fetch not done by decision; `image-size` advisory via deck.gl geo-layers
+(L6); viewer chunk 1.08 MB (305 kB gzip), loaded only on `/viewer`.
