@@ -15,7 +15,7 @@ export function renderTimeline(
   if (!root.firstChild) {
     root.className = 'shell-timeline';
     root.dataset.testid = 'timeline';
-    root.innerHTML = '<span class="timeline-label"></span><div class="timeline-body"><div class="timeline-row"><button class="replay-step" data-testid="replay-back">◀</button><button class="replay-play" data-testid="replay-play">▶</button><button class="replay-step" data-testid="replay-next">▶</button><input type="range" class="replay-range" data-testid="replay-range"><span class="num replay-time"></span></div></div>';
+    root.innerHTML = '<span class="timeline-label"></span><div class="timeline-body"><div class="timeline-row"><button class="replay-step" data-testid="replay-back"></button><button class="replay-play" data-testid="replay-play"></button><button class="replay-step" data-testid="replay-next"></button><input type="range" class="replay-range" data-testid="replay-range"><span class="num replay-time"></span></div></div>';
   }
   const label = root.querySelector<HTMLElement>('.timeline-label')!;
   const back = root.querySelector<HTMLButtonElement>('[data-testid="replay-back"]')!;
@@ -27,7 +27,10 @@ export function renderTimeline(
   next.setAttribute('aria-label', t.next);
   play.setAttribute('aria-label', playing ? t.pause : t.play);
   play.setAttribute('aria-pressed', String(playing));
-  play.textContent = playing ? '❚❚' : '▶';
+  const icon = (path: string) => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${path}" fill="currentColor"/></svg>`;
+  back.innerHTML = icon('M2 2h2v12H2z M14 2v12L5 8z');
+  next.innerHTML = icon('M12 2h2v12h-2z M2 2v12l9-6z');
+  play.innerHTML = icon(playing ? 'M3 2h3v12H3z M10 2h3v12h-3z' : 'M3 2v12l10-6z');
   range.setAttribute('aria-label', t.simulationTime);
   range.min = '0';
   range.max = String(Math.max(0, times.length - 1));

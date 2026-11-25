@@ -408,6 +408,7 @@ export class GpuSolver {
     pass.dispatchWorkgroups(Math.ceil(this.grid.nx * this.grid.ny / 64));
     pass.end();
   }
+  /** Track maxima from the current state and time; call before stepping to include the whole run. */
   enableEnvelope(): Promise<void> {
     return this.serial(async () => {
       if (this.envelope) return;

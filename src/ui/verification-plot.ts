@@ -3,20 +3,7 @@ import { element } from "./dom";
 import type { Language } from "./i18n";
 import { verificationStrings } from "./verification-i18n";
 
-const svgNamespace = "http://www.w3.org/2000/svg";
-
-function svgNode<K extends keyof SVGElementTagNameMap>(
-  name: K,
-  attributes: Record<string, string | number>,
-  text?: string,
-): SVGElementTagNameMap[K] {
-  const node = document.createElementNS(svgNamespace, name);
-  for (const [key, value] of Object.entries(attributes)) {
-    node.setAttribute(key, String(value));
-  }
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
+import { svgNode } from "./chart";
 
 export function verificationPlot(profile: Profile, language: Language): HTMLElement {
   const t = verificationStrings[language];

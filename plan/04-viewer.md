@@ -54,7 +54,7 @@ State: **en curso** (started 2026-11-25)
 | 3 | Synthetic demo scenario and file loaders | S6 | Codex | done | see log L5 |
 | 4 | Viewer page: map, hillshade, notice, provenance, i18n | S1, S5–S7 | Codex + verifier (deps) | done (review fixes in 5) | see log L6 |
 | 5 | Playback timeline and envelope views | S1, S2, S8 | Codex | done | see log L7 |
-| 6 | Point series and cross-section tools | S3, S4, S8 | Codex | pending | |
+| 6 | Point series and cross-section tools | S3, S4, S8 | Codex | done | see log L9 |
 | 7 | Design review, docs, exit criteria | S5–S8 | Opus | pending | |
 
 ## Log
@@ -131,3 +131,30 @@ State: **en curso** (started 2026-11-25)
   RED then GREEN; e2e extended (step back, range to 0, play advances,
   envelope view, keyboard ArrowLeft). Unit suite 193. CI slice 4 run
   45678547142 green (viewer e2e on SwiftShader).
+- L8 (2026-11-25): independent review of slice 2 (DeepSeek, read-only):
+  no defects in behaviour without the envelope, buffer index (order 1 and
+  2), WebGPU validation, resource lifetime or serialization; order 2 also
+  checked against the CPU (max h |Δ| 1.8e-8, time of max exact over 20
+  steps). Notes: `enableEnvelope()` tracks maxima from the time it is
+  called (documented in slice 6); time of max is the first f32 exceedance,
+  so on near-flat peaks the GPU may report an earlier time than the CPU
+  (demo cell with h ≈ 1.25e-4 m: 15 s vs 60 s). Time of max is therefore
+  not shown in the viewer.
+- L9 (2026-11-25): CI run 45679385670 (slice 5) failed in the viewer e2e:
+  the deck.gl canvas covered the timeline (`.viewer-map` was not
+  positioned, so the absolute canvas filled the whole card) and at 390 px
+  the quantity control (`.segmented`, `width: max-content`) widened the
+  panel's implicit grid column to 750 px. Fixed with `position: relative`
+  on `.viewer-map` and `grid-template-columns: minmax(0, 1fr)` on the
+  panel (the control scrolls inside itself, as on the verification page);
+  a local probe measured `scrollWidth` 390 after the fix.
+  Slice 6 done: `src/ui/chart.ts` (`lineChart`, shared `svgNode`; NaN
+  splits lines; playback cursor in accent with casing), tool control
+  (pan, point, section); up to 3 points with depth, velocity and h·|u|
+  series, envelope maxima (no time of max, see L8), sources and period;
+  cross-section A→B with bed, surface at t and max surface, nearest cell
+  sampling, following the scrubber; SVG timeline icons; `enableEnvelope`
+  doc comment. Evidence: `tests/chart.test.ts`,
+  `tests/viewer-tools.test.ts` RED then GREEN; e2e extended (point series
+  chart, outside message, section chart with three series, caption follows
+  the range, range keeps focus). Unit suite 197.

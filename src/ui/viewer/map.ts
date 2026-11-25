@@ -1,5 +1,5 @@
 import { Deck, MapView, WebMercatorViewport, type Layer } from '@deck.gl/core';
-import { BitmapLayer, PathLayer, ScatterplotLayer } from '@deck.gl/layers';
+import { BitmapLayer, PathLayer, ScatterplotLayer, TextLayer } from '@deck.gl/layers';
 import { TileLayer } from '@deck.gl/geo-layers';
 import { cellCentre, gridCorners } from '../../results/geo';
 import type { RunResult } from '../../results/simulate';
@@ -22,15 +22,19 @@ function canvas(pixels: Uint8ClampedArray, nx: number, ny: number): HTMLCanvasEl
 }
 
 /** Create a persistent map and its scenario/theme hillshade cache. */
-export function createMap(map: HTMLDivElement, legend: HTMLElement, caption: HTMLElement) {
+export function createMap(map: HTMLDivElement, legend: HTMLElement, caption: HTMLElement,
+  onClick: (coordinate: [number, number]) => void) {
   const deck = new Deck({ parent: map, views: new MapView({ repeat: false }),
     initialViewState: { longitude: -68.13, latitude: -38.91, zoom: 10 },
-    controller: true, layers: [] });
+    controller: true, layers: [], onClick: info => {
+      if (info.coordinate) onClick([info.coordinate[0], info.coordinate[1]]);
+    } });
   let cachedScenario: BuiltScenario | undefined;
   let cachedTheme: Theme | undefined;
   let relief: HTMLCanvasElement;
   return (built: BuiltScenario | undefined, result: RunResult | undefined, frameIndex: number,
-    quantity: Quantity, dry: number, language: Language, theme: Theme, fit = false) => {
+    quantity: Quantity, dry: number, language: Language, theme: Theme, fit = false, points: [number, number][] = [],
+    section: [number, number][] = []) => {
     const layers: Layer[] = [];
     const t = viewerStrings[language];
     const fmt = (v: number) => new Intl.NumberFormat(language, { maximumFractionDigits: 2 }).format(v);
@@ -100,6 +104,20 @@ export function createMap(map: HTMLDivElement, legend: HTMLElement, caption: HTM
         getPosition: d => d.position, getRadius: 5, radiusUnits: 'pixels',
         getFillColor: themeColour('water'), stroked: true, getLineColor: themeColour('casing'),
         lineWidthMinPixels: 2 }));
+    }
+    if (points.length) {
+      const data = points.map((position, i) => ({ position, label: String(i + 1) }));
+      layers.push(new ScatterplotLayer({ id: 'points', data, getPosition: d => d.position,
+        getRadius: 10, radiusUnits: 'pixels', getFillColor: themeColour('casing'),
+        stroked: true, getLineColor: themeColour('text'), lineWidthMinPixels: 2 }));
+      layers.push(new TextLayer({ id: 'point-labels', data, getPosition: d => d.position,
+        getText: d => d.label, getColor: themeColour('text'), getSize: 12 }));
+    }
+    if (section.length) {
+      layers.push(new ScatterplotLayer({ id: 'section-endpoints', data: section,
+        getPosition: d => d, getRadius: 5, radiusUnits: 'pixels', getFillColor: themeColour('text') }));
+      if (section.length === 2) layers.push(new PathLayer({ id: 'section', data: [section],
+        getPath: d => d, getColor: themeColour('text'), getWidth: 2, widthUnits: 'pixels' }));
     }
     map.dataset.deckLayers = layers.filter(l => l.id !== 'basemap').map(l => l.id).join(' ');
     deck.setProps({ layers });

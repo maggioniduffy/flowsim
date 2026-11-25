@@ -1,3 +1,7 @@
+import { pointSeries, crossSection } from '../../results/sample';
+import type { LonLat } from '../../results/geo';
+import { lineChart } from '../chart';
+import { addPoint, addSectionPoint } from './tools';
 import { initGpu } from '../../gpu/device';
 import { normalizeOptions } from '../../core/scenario';
 import { buildDemo } from '../../demo/demo-scenario';
@@ -20,6 +24,9 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
   let demo = false, running = false, progress = 0, message = '', error = '', backend = '';
   let frame = 0, dry = 0;
   let quantity: Quantity = 'depth';
+  let tool: 'pan' | 'point' | 'section' = 'pan';
+  let points: LonLat[] = [], section: LonLat[] = [];
+  let outside = false;
   let timer: ReturnType<typeof setInterval> | undefined;
   let abort: AbortController | undefined;
   const notice = element('p', '', 'notice');
@@ -37,7 +44,14 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
   const panel = element('aside', undefined, 'viewer-panel card');
   layout.append(mapCard, panel);
   container.replaceChildren(notice, layout);
-  const drawMap = createMap(map, legend, caption);
+  const drawMap = createMap(map, legend, caption, coordinate => {
+    if (!result || !built || tool === 'pan') return;
+    if (tool === 'point') {
+      outside = !pointSeries(result, built, ...coordinate);
+      if (!outside) points = addPoint(points, coordinate);
+    } else section = addSectionPoint(section, coordinate);
+    render();
+  });
   const fmt = (v: number) => new Intl.NumberFormat(language, { maximumFractionDigits: 2 }).format(v);
   function stop(): void {
     if (timer !== undefined) clearInterval(timer);
@@ -59,7 +73,8 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
     renderMap();
   }
   function renderMap(fit = false): void {
-    drawMap(built, result, frame, quantity, dry, language, theme, fit);
+    drawMap(built, result, frame, quantity, dry, language, theme, fit, points, section);
+    renderCharts();
     renderTimeline(timeline, language, result?.times ?? [], frame, timer !== undefined, seek, toggle);
   }
   async function run(next: BuiltScenario, isDemo: boolean, controller: AbortController): Promise<void> {
@@ -68,6 +83,7 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
     dry = normalizeOptions(next.grid, next.state, next.options).dryThreshold;
     built = next;
     result = undefined;
+    points = []; section = []; outside = false;
     demo = isDemo;
     error = '';
     message = '';
@@ -115,6 +131,51 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
       render();
     });
   }
+  function renderCharts(): void {
+    const root = panel.querySelector<HTMLElement>('[data-testid="viewer-charts"]');
+    if (!root) return;
+    root.replaceChildren();
+    if (!result || !built) return;
+    const t = viewerStrings[language];
+    const sources = built.provenance.map(p => `${t[p.input]}: ${p.source} · ${p.period || t.missing}`).join(' | ');
+    const provenance = `${t.source}: ${sources}${built.provenance.some(p => !p.verified) ? ` · ${t.notice}` : ''}`;
+    if (points.length) {
+      root.append(element('h2', t.pointSeries));
+      points.forEach((point, index) => {
+        const sample = pointSeries(result!, built!, ...point);
+        if (!sample) return;
+        const card = element('section', undefined, 'point-card');
+        card.append(element('h3', `${index + 1} · ${point[0].toFixed(5)}, ${point[1].toFixed(5)}`, 'num'));
+        for (const [name, values] of [[t.depth, sample.depth], [t.speed, sample.speed],
+          [t.unitQ, sample.unitQ]] as const) {
+          card.append(lineChart({ title: name, xLabel: t.timeMin, yLabel: name, language,
+            cursorX: result!.times[frame] / 60,
+            series: [{ name, style: 'water', values: values.map((v, i) => [sample.times[i] / 60, v]) }] }));
+        }
+        card.append(element('p', `${t.envelope}: ${t.depth} ${fmt(sample.max.h)} · ${t.speed} ${fmt(sample.max.speed)} · ${t.unitQ} ${fmt(sample.max.unitQ)}`, 'num'),
+          element('p', provenance));
+        const remove = element('button', t.remove, 'pill');
+        remove.onclick = () => { points = points.filter((_, i) => i !== index); render(); };
+        card.append(remove); root.append(card);
+      });
+      const clear = element('button', t.clearPoints, 'pill');
+      clear.onclick = () => { points = []; render(); };
+      root.append(clear);
+    }
+    if (section.length === 2) {
+      const samples = crossSection(result, built, section[0], section[1], frame);
+      const length = samples.at(-1)!.distance;
+      const chart = lineChart({ title: t.crossSection, xLabel: t.distance, yLabel: t.elevation, language,
+        series: [
+          { name: t.bed, style: 'bed', values: samples.map(s => [s.distance, s.bed]) },
+          { name: t.surface, style: 'surface', values: samples.map(s => [s.distance, s.surface]) },
+          { name: t.maxSurface, style: 'max', values: samples.map(s => [s.distance, s.maxSurface]) },
+        ] });
+      const seconds = Math.floor(result.times[frame]);
+      chart.append(element('p', `t = ${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')} · ${t.length}: ${fmt(length)} m · ${t.sampling} ${fmt(samples.length > 1 ? length / (samples.length - 1) : 0)} m · ${provenance}`));
+      root.append(element('h2', t.crossSection), chart);
+    }
+  }
   function render(): void {
     const t = viewerStrings[language];
     notice.textContent = t.notice;
@@ -131,7 +192,25 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
       };
       control.append(button);
     }
-    panel.append(control, element('h2', t.scenario));
+    const tools = element('div', undefined, 'segmented');
+    tools.setAttribute('role', 'group');
+    tools.setAttribute('aria-label', t.tool);
+    for (const option of ['pan', 'point', 'section'] as const) {
+      const button = element('button', t[option]);
+      button.disabled = !result;
+      button.setAttribute('aria-pressed', String(tool === option));
+      button.onclick = () => { tool = option; outside = false; render(); };
+      tools.append(button);
+    }
+    panel.append(control, tools);
+    if (outside) {
+      const status = element('p', t.outside);
+      status.setAttribute('role', 'status');
+      panel.append(status);
+    }
+    const charts = element('div');
+    charts.dataset.testid = 'viewer-charts';
+    panel.append(charts, element('h2', t.scenario));
     if (built) panel.append(element('p', built.scenario.name));
     const demoButton = element('button', t.demo, 'pill primary');
     demoButton.disabled = running;

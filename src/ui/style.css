@@ -235,8 +235,8 @@ td.num { white-space: nowrap; }
 
 .viewer-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); gap: var(--space-4); align-items: start; }
 .viewer-map-card { position: relative; min-width: 0; overflow: hidden; border-radius: var(--radius-card); background: var(--well); }
-.viewer-map { height: 600px; min-width: 0; }
-.viewer-panel { display: grid; gap: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
+.viewer-map { position: relative; height: 600px; min-width: 0; }
+.viewer-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .viewer-panel h2:not(:first-child) { margin-top: var(--space-3); }
 .viewer-file { display: grid; gap: var(--space-2); }
 .viewer-file input { max-width: 100%; }
@@ -265,3 +265,20 @@ td.num { white-space: nowrap; }
   .replay-time { min-width: 0; }
   .viewer-map-card .map-legend { bottom: 120px; }
 }
+
+.line-chart { margin: var(--space-3) 0; min-width: 0; }
+.line-chart figcaption { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.line-chart svg { display: block; width: 100%; }
+.line-chart line { stroke: var(--border); }
+.line-chart text { fill: var(--text-muted); font: 12px var(--font-mono); }
+.line-chart polyline { fill: none; stroke-width: 2; stroke-linejoin: round; }
+.line-chart polyline.water, .line-chart polyline.surface { stroke: var(--water); }
+.line-chart polyline.bed { stroke: var(--relief-2); }
+.line-chart polygon.bed { fill: var(--relief-2); opacity: .35; }
+.line-chart polyline.max { stroke: var(--text-muted); stroke-dasharray: 5 4; }
+.line-chart line.cursor-casing { stroke: var(--casing); stroke-width: 5; }
+.line-chart line.cursor { stroke: var(--accent); stroke-width: 2; }
+.chart-key::before { content: ''; display: inline-block; width: 1em; border-top: 2px solid var(--water); margin-right: .3em; vertical-align: middle; }
+.chart-key.bed::before { border-color: var(--relief-2); }
+.chart-key.max::before { border-color: var(--text-muted); border-top-style: dashed; }
+.replay-step svg, .replay-play svg { width: 16px; height: 16px; }
