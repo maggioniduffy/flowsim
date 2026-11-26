@@ -51,7 +51,7 @@ export async function buildScenario(
   } else {
     const m = scenario.manning;
     const raster = await readDem(await load(m.raster.uri), {
-      name: "land cover", attribution: m.raster.source, period: "",
+      name: "land cover", attribution: m.raster.source, period: m.period,
       verified: false,
     }, { maxCells: options.maxDemCells });
     manning = classManning(terrain, { width: raster.width,
@@ -74,9 +74,9 @@ export async function buildScenario(
       source: dem.source.attribution, period: dem.source.period,
       verified: dem.source.verified },
     { input: "catchment", label: t.catchmentSource, source: t.catchmentSource,
-      period: "", verified: false },
+      period: t.catchmentPeriod, verified: false },
     ...manning.provenance.map((p): ProvenanceEntry => ({ input: "manning",
-      label: p.key, source: p.source, period: "", verified: p.verified })),
+      label: p.key, source: p.source, period: scenario.manning.period, verified: p.verified })),
     { input: "storm", label: scenario.storm.source,
       source: scenario.storm.source, period: scenario.storm.period,
       verified: scenario.storm.verified },

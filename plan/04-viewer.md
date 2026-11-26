@@ -201,3 +201,52 @@ Open items carried forward: CPU/GPU drift in long real-terrain runs (phase
 are missing from the scenario format (phase 5 contract); GLO-30 in-browser
 fetch not done by decision; `image-size` advisory via deck.gl geo-layers
 (L6); viewer chunk 1.08 MB (305 kB gzip), loaded only on `/viewer`.
+
+## Pendientes (2026-11-25)
+
+State: **en curso**. The user asked to close every open item above,
+including the two left out by decision.
+
+### Specs
+
+- P1: GLO-30 fetched in the browser (tiles for the scenario bbox, only the
+  needed window, attribution and period shown).
+- P2: depth drawn directly from the GPU buffer (no readback) when the
+  backend is GPU.
+- P3: time of maximum depth shown in the viewer, with CPU and GPU agreeing
+  within a tolerance stated before the CI run.
+- P4: viewer chunk reduced; `@deck.gl/geo-layers` (and its `image-size`
+  advisory) loaded only when `VITE_CARTO_KEY` is set.
+- P5: catchment and Manning periods in the scenario JSON (optional,
+  additive); "período sin indicar" only when absent.
+- P6: CPU/GPU drift in long real-terrain runs diagnosed and either fixed or
+  bounded by a documented tolerance with evidence.
+
+### Slices
+
+| # | Slice | Specs | Route | Status | Commit |
+|---|-------|-------|-------|--------|--------|
+| 8 | Catchment and Manning periods | P5 | Codex | done | see L13 |
+| 9 | Viewer chunk and advisory | P4 | Codex | pendiente | |
+| 10 | Time of max | P3 | Codex + DeepSeek review | pendiente | |
+| 11 | GLO-30 in the browser | P1 | DeepSeek research, Codex | pendiente | |
+| 12 | Depth from the GPU buffer | P2 | DeepSeek spike, Codex, DeepSeek review | pendiente | |
+| 13 | CPU/GPU drift | P6 | DeepSeek (CI runs), Opus decides | pendiente | |
+
+### Log
+
+- L12 (2026-11-25, user): "Finaliza los pendientes de la fase 4"; asked to
+  include "GLO-30 en el navegador y dibujar desde el buffer GPU, Tiempo del
+  máximo, Chunk y advisory deck.gl, Períodos cuenca/Manning, Deriva CPU/GPU
+  larga". Agents: Opus orchestrates; Codex Terra implements; DeepSeek
+  (opencode) explores. Branch synced with `main` (b54f424); baseline lint,
+  typecheck and 203 unit tests green.
+- L13 (2026-11-26): slice 8 done. Optional `terrain.catchmentPeriod` and
+  `manning.period` (both kinds) in the scenario JSON; absent → "" and the
+  viewer keeps "período sin indicar". `buildScenario` passes them to the
+  catchment and Manning provenance entries and to the land-cover raster
+  source; the demo sets both to "caso sintético" and drops its post-build
+  period workaround. Evidence: `tests/scenario-json.test.ts`, 5 tests RED
+  then GREEN; `scenarios/neuquen-glo30-test.json` still parses. Unit suite
+  207, lint, typecheck green (Codex's sandbox cannot spawn the CLI tests'
+  subprocesses; the suite was run outside it).

@@ -234,9 +234,11 @@ typecheck and build green. Commit `b21eadb`.
 `src/scenario/schema.ts`: `parseScenario` validates the draft scenario
 format v0 (finalized in phase 5): name; terrain (DEM uri, optional pixel
 window, DEM source with name, attribution, period, url, vertical datum and
-verified flag; GeoJSON catchment and its source; cell size; optional UTM
+verified flag; GeoJSON catchment, its source and optional `terrain.catchmentPeriod`
+string; cell size; optional UTM
 zone, wall height and outlet point); Manning (constant, or a class raster
-uri with a `{ class: { n, source } }` table); storm (hyetograph v0); solver
+uri with a `{ class: { n, source } }` table; optional `manning.period`
+string for either kind); omitted periods default to empty strings; storm (hyetograph v0); solver
 (order, CFL, dry threshold); output times. Unknown keys are rejected at
 every level; errors start with the JSON path; the result is deep-frozen.
 

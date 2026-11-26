@@ -12,13 +12,14 @@ export interface ScenarioV0 {
       source: DemSource };
     catchment: CatchmentPolygon;
     catchmentSource: string;
+    catchmentPeriod: string;
     cellSize: number;
     zone?: number;
     wallHeight?: number;
     outlet?: { lon: number; lat: number };
   };
-  manning: ({ kind: "constant" } & ManningValue) | {
-    kind: "classes"; raster: { uri: string; source: string };
+  manning: ({ kind: "constant"; period: string } & ManningValue) | {
+    kind: "classes"; period: string; raster: { uri: string; source: string };
     table: Record<string, ManningValue>;
   };
   storm: Hyetograph;
@@ -82,7 +83,7 @@ export function parseScenario(json: unknown): ScenarioV0 {
   if (root.version !== 0) throw new RangeError("version must be 0");
   const name = str(root.name, "name", true);
   const t = obj(root.terrain, "terrain", ["dem", "catchment",
-    "catchmentSource", "cellSize", "zone", "wallHeight", "outlet"]);
+    "catchmentSource", "catchmentPeriod", "cellSize", "zone", "wallHeight", "outlet"]);
   const d = obj(t.dem, "terrain.dem", ["uri", "window", "source"]);
   const s = obj(d.source, "terrain.dem.source", ["name", "attribution",
     "period", "url", "verticalDatum", "verified"]);
@@ -125,18 +126,19 @@ export function parseScenario(json: unknown): ScenarioV0 {
       lat: num(o.lat, "terrain.outlet.lat") };
   }
   const m = obj(root.manning, "manning", ["kind", "n", "source", "raster",
-    "table"]);
+    "table", "period"]);
+  const period = m.period === undefined ? "" : str(m.period, "manning.period");
   let manning: ScenarioV0["manning"];
   if (m.kind === "constant") {
-    obj(m, "manning", ["kind", "n", "source"]);
-    manning = { kind: "constant", ...value({ n: m.n, source: m.source },
+    obj(m, "manning", ["kind", "n", "source", "period"]);
+    manning = { kind: "constant", period, ...value({ n: m.n, source: m.source },
       "manning") };
   } else if (m.kind === "classes") {
-    obj(m, "manning", ["kind", "raster", "table"]);
+    obj(m, "manning", ["kind", "raster", "table", "period"]);
     const r = obj(m.raster, "manning.raster", ["uri", "source"]);
     const table = obj(m.table, "manning.table", Object.keys(
       (m.table && typeof m.table === "object") ? m.table : {}));
-    manning = { kind: "classes", raster: {
+    manning = { kind: "classes", period, raster: {
       uri: str(r.uri, "manning.raster.uri", true),
       source: str(r.source, "manning.raster.source"),
     }, table: Object.fromEntries(Object.entries(table).map(([k, v]) =>
@@ -173,6 +175,8 @@ export function parseScenario(json: unknown): ScenarioV0 {
     dem: { uri: str(d.uri, "terrain.dem.uri", true), window, source },
     catchment, catchmentSource: str(t.catchmentSource,
       "terrain.catchmentSource", true),
+    catchmentPeriod: t.catchmentPeriod === undefined ? "" :
+      str(t.catchmentPeriod, "terrain.catchmentPeriod"),
     cellSize: positive(t.cellSize, "terrain.cellSize"),
     zone, wallHeight, outlet,
   }, manning, storm, solver: { order, cfl, dryThreshold },
