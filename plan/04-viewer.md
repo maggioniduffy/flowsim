@@ -227,7 +227,7 @@ including the two left out by decision.
 | # | Slice | Specs | Route | Status | Commit |
 |---|-------|-------|-------|--------|--------|
 | 8 | Catchment and Manning periods | P5 | Codex | done | see L13 |
-| 9 | Viewer chunk and advisory | P4 | Codex | pendiente | |
+| 9 | Viewer chunk and advisory | P4 | Codex | done | see L15 |
 | 10 | Time of max | P3 | Codex + DeepSeek review | pendiente | |
 | 11 | GLO-30 in the browser | P1 | DeepSeek research, Codex | pendiente | |
 | 12 | Depth from the GPU buffer | P2 | DeepSeek spike, Codex, DeepSeek review | pendiente | |
@@ -250,3 +250,34 @@ including the two left out by decision.
   then GREEN; `scenarios/neuquen-glo30-test.json` still parses. Unit suite
   207, lint, typecheck green (Codex's sandbox cannot spawn the CLI tests'
   subprocesses; the suite was run outside it).
+- L14 (2026-11-26): research (DeepSeek, checked by Opus with curl). The
+  bucket `copernicus-dem-30m.s3.amazonaws.com` answers Range requests (206)
+  but has no CORS: the preflight returns 403 "CORS is not enabled for this
+  bucket" and GET responses carry no `Access-Control-*` headers, so a page
+  cannot read the tiles. Tiles are 1° × 1°, named by the lower-left corner
+  (`Copernicus_DSM_COG_10_<N|S>yy_00_<E|W>xxx_00_DEM`, bucket readme and
+  Product Handbook v6.1 §1.2.8); ocean tiles answer 404. The per-tile EULA
+  (Art. 4–6) allows reproduction and distribution with attribution and the
+  modified-data notice. `readDem` decodes one whole file with an optional
+  pixel window; no mosaicking. User decisions: P1 through a minimal
+  Cloudflare Worker proxy kept in the repo (GET/HEAD/Range to that bucket
+  only, adds CORS), used when `VITE_DEM_PROXY_URL` is set; deployment is
+  the user's. P2 as design A: depth copied GPU→GPU at every saved frame
+  (4 B per cell per frame), drawn by a WebGPU overlay canvas above the
+  deck canvas; CPU frames stay for charts and the CPU backend.
+- L15 (2026-11-26): slice 9 done. `src/ui/viewer/basemap.ts` loads
+  `@deck.gl/geo-layers` with a dynamic import only when `VITE_CARTO_KEY`
+  is non-empty; the map renders at once and redraws when `TileLayer`
+  arrives; a failed import logs once and keeps the hillshade. Build: viewer
+  chunk 1,086.92 kB → 990.50 kB (308.74 → 282.46 kB gzip); geo-layers is a
+  separate 985 kB chunk fetched only with a CARTO key (most of the viewer
+  weight is deck.gl core and luma.gl). `npm audit --omit=dev` (2026-11-26):
+  11 advisories (3 moderate, 8 high), all reached only through
+  `@deck.gl/geo-layers` — `image-size` 0.7.4 (GHSA-w3rx-r6r6-pgpr) via
+  `texture-compressor`, and new since L6 `fflate` 0.7.4
+  (GHSA-px8p-9vwx-vf98) via `@loaders.gl/compression`; npm's only fix is a
+  geo-layers downgrade to 9.0.6 (semver-major for the host match), not
+  taken. None is in the default viewer chunk now. Evidence:
+  `tests/viewer-basemap.test.ts` RED then GREEN (3 tests); unit suite 210,
+  lint, typecheck green. The CARTO path was not exercised in a browser
+  with a key.

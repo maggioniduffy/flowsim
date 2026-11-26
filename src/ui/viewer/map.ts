@@ -1,6 +1,5 @@
 import { Deck, MapView, WebMercatorViewport, type Layer } from '@deck.gl/core';
 import { BitmapLayer, PathLayer, ScatterplotLayer, TextLayer } from '@deck.gl/layers';
-import { TileLayer } from '@deck.gl/geo-layers';
 import { cellCentre, gridCorners } from '../../results/geo';
 import type { RunResult } from '../../results/simulate';
 import type { BuiltScenario } from '../../scenario/build';
@@ -9,6 +8,7 @@ import { viewerStrings, type Language } from '../i18n';
 import { colourGrid } from './colormap';
 import { hillshade } from './hillshade';
 import { bitmapCorners } from './bounds';
+import { basemapUrl, loadBasemap } from './basemap';
 import { formatTime } from './timeline';
 import { quantityMaximum, quantityValues, type Quantity } from './quantities';
 import { dataRamp, orderByLuminance, ramp, themeColour } from './theme-colours';
@@ -47,14 +47,21 @@ export function createMap(map: HTMLDivElement, legend: HTMLElement, caption: HTM
   let cachedScenario: BuiltScenario | undefined;
   let cachedTheme: Theme | undefined;
   let relief: HTMLCanvasElement;
-  return (built: BuiltScenario | undefined, result: RunResult | undefined, frameIndex: number,
+  let tileLayer: typeof import('@deck.gl/geo-layers').TileLayer | undefined;
+  let redraw = () => {};
+  void loadBasemap(key, () => import('@deck.gl/geo-layers')).then(layer => {
+    tileLayer = layer;
+    if (layer) redraw();
+  });
+  return function render(built: BuiltScenario | undefined, result: RunResult | undefined, frameIndex: number,
     quantity: Quantity, dry: number, language: Language, theme: Theme, fit = false, points: [number, number][] = [],
-    section: [number, number][] = []) => {
+    section: [number, number][] = []) {
+    redraw = () => render(built, result, frameIndex, quantity, dry, language, theme, false, points, section);
     const layers: Layer[] = [];
     const t = viewerStrings[language];
     const fmt = (v: number) => new Intl.NumberFormat(language, { maximumFractionDigits: 2 }).format(v);
-    if (key) layers.push(new TileLayer({ id: 'basemap',
-      data: `https://basemaps.cartocdn.com/rastertiles/${theme === 'light' ? 'light_all' : 'dark_all'}/{z}/{x}/{y}@2x.png?key=${encodeURIComponent(key)}`,
+    if (tileLayer) layers.push(new tileLayer({ id: 'basemap',
+      data: basemapUrl(theme, key),
       tileSize: 256, minZoom: 0, maxZoom: 18,
       renderSubLayers: props => {
         const [[w, s], [e, n]] = props.tile.boundingBox as [[number, number], [number, number]];
@@ -87,7 +94,7 @@ export function createMap(map: HTMLDivElement, legend: HTMLElement, caption: HTM
         cachedScenario = built;
         cachedTheme = theme;
       }
-      layers.push(new BitmapLayer({ id: 'hillshade', image: relief!, bounds, opacity: key ? .55 : 1 }));
+      layers.push(new BitmapLayer({ id: 'hillshade', image: relief!, bounds, opacity: tileLayer ? .55 : 1 }));
       if (result) {
         const max = quantityMaximum(quantity, result, terrain.active);
         const values = quantityValues(quantity, result.frames[frameIndex], result.envelope, terrain.active, dry);
