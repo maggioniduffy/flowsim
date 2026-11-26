@@ -230,8 +230,8 @@ including the two left out by decision.
 | 9 | Viewer chunk and advisory | P4 | Codex | done | see L15 |
 | 10 | Time of max | P3 | Codex | done | see L17, L19 |
 | 11 | GLO-30 in the browser | P1 | DeepSeek research, Codex | done, proxy review pending | see L18–L20 |
-| 12 | Depth from the GPU buffer | P2 | DeepSeek spike, Codex, DeepSeek review | pendiente | |
-| 13 | CPU/GPU drift | P6 | DeepSeek (CI runs), Opus decides | pendiente | |
+| 12 | Depth from the GPU buffer | P2 | DeepSeek spike, Codex, DeepSeek review | done locally, CI and review pending | see L22 |
+| 13 | CPU/GPU drift | P6 | DeepSeek (diagnosis), Codex (CI diagnostic), Opus decides | en curso | see L21 |
 
 ### Log
 
@@ -333,3 +333,39 @@ including the two left out by decision.
   raster (Range → 206) and other tiles → 404. Evidence:
   `tests/results-load.test.ts` RED then GREEN; unit suite 218, lint,
   typecheck green; e2e on CI.
+- L21 (2026-11-26): slice 13 diagnosis (DeepSeek; it ran the GLO-30
+  scenario locally against the instructions and was stopped at 98 °C; its
+  outputs are kept as evidence, not repeated). Replayed steps, worst cells
+  per output time: at 1,200 s and 1,800 s all worst cells are wet on both
+  backends (no wet/dry flips), max |Δh| 2.7e-5 / 4.4e-5 m; at 3,600 s the
+  worst cell (25, 37; z 350.25 m, h 0.086 m, a shallow pond on a near-flat
+  bed) has |Δh| 2.2e-3 m, and the others are also shallow (h 0.004–0.02 m).
+  Volume CPU − GPU: 0.005 m³ (1,200 s), 0.025 m³ (1,800 s), 2.1 m³
+  (3,600 s). Hypothesis "f32 eta = h + z loses precision at 300–1,000 m"
+  rejected: the GPU already uploads z − min(z) (`src/gpu/solver.ts`), and
+  shifting the datum changes h by 1.2e-12 m on CPU and 0 on GPU. CPU
+  sensitivity: perturbing every wet cell's h at 1,800 s by 1e-7 m changes
+  h at 3,600 s by up to 8.2e-5 m; by 1e-5 m, up to 1.07e-3 m. Reading:
+  the drainage of near-flat ponds amplifies perturbations by 10²–10³, so
+  f32 round-off (z − min(z) spans tens of metres; f32 spacing ~4e-6 m)
+  can explain the 3,600 s difference without a kernel defect. Not yet
+  shown: per-backend mass balance over the full run (the 2.1 m³ volume gap
+  could also be a systematic loss). Next: a reproducible CI diagnostic
+  (CPU perturbation ensemble + per-backend mass balance), then decide.
+- L22 (2026-11-26): slice 12 done locally (design A). `GpuSolver.copyDepthTo`
+  (`src/gpu/depth-copy.wgsl`) copies h of the current state into a
+  caller-owned f32 buffer; `simulate({ keepGpuDepth: true })` on GPU keeps
+  one such buffer per saved frame (`RunResult.gpuDepth`), counted in the
+  frame budget (16 B/cell with the CPU frames) and destroyed on error or
+  cancel. `src/ui/viewer/gpu-depth-overlay.ts` + `src/gpu/depth-overlay.wgsl`:
+  a WebGPU canvas over the deck canvas (pointer-events none, premultiplied
+  alpha, device-pixel ratio), quad from the same four corners as
+  `bitmapCorners` projected with deck's viewport, row flip, active mask,
+  dry threshold, envelope scale and the four `--rain-*` stops as in
+  `colour()`. Used for "depth" when the run kept GPU depth; maxima, CPU runs
+  and device loss keep the `BitmapLayer`; `data-depth-renderer` marks the
+  path. Charts and sections still read the CPU frames (their readback
+  remains). Evidence: `tests/viewer-gpu-overlay.test.ts` RED then GREEN;
+  unit suite 220, lint, typecheck green. e2e (GPU frame = CPU frame of the
+  same run within 1e-6 m; overlay has visible pixels; no WebGPU validation
+  error) runs on CI. Risk items 3 and 6: independent review pending.

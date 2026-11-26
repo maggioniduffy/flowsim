@@ -140,3 +140,15 @@ test("GPU envelope agrees with the CPU solver", async ({ page }) => {
   expect(Number.isFinite(result.maxSpeed)).toBe(true);
   expect(result.maxSpeed).toBeLessThanOrEqual(1e-3);
 });
+
+test("GPU depth frame matches the CPU copy from the same run", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const path = "/e2e/solver-browser.ts";
+    const helper = await import(/* @vite-ignore */ path);
+    return helper.runDepthFrameComparison();
+  });
+  if (result.skipReason) test.skip(true, `WebGPU acquisition unavailable: ${result.skipReason}`);
+  expect(result.maxDelta).toBeLessThanOrEqual(1e-6);
+});

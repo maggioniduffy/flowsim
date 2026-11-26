@@ -6,6 +6,7 @@ import type { BuiltScenario } from '../../scenario/build';
 import { element } from '../dom';
 import { viewerStrings, type Language } from '../i18n';
 import { colourGrid } from './colormap';
+import { GpuDepthOverlay } from './gpu-depth-overlay';
 import { hillshade } from './hillshade';
 import { bitmapCorners } from './bounds';
 import { basemapUrl, loadBasemap } from './basemap';
@@ -28,9 +29,13 @@ export function createMap(map: HTMLDivElement, legend: HTMLElement, caption: HTM
   onClick: (coordinate: [number, number]) => void) {
   let currentScenario: BuiltScenario | undefined;
   let interacted = false;
+  let overlay: GpuDepthOverlay | undefined;
+  let overlayResult: RunResult | undefined;
+  let overlayDraw = () => {};
+  let lostDevice: GPUDevice | undefined;
   const deck = new Deck({ parent: map, views: new MapView({ repeat: false }),
     initialViewState: { longitude: -68.13, latitude: -38.91, zoom: 10 },
-    controller: { doubleClickZoom: false }, layers: [], onViewStateChange: ({ interactionState }) => {
+    controller: { doubleClickZoom: false }, layers: [], onAfterRender: () => overlayDraw(), onViewStateChange: ({ interactionState }) => {
       if (interactionState.isDragging || interactionState.isZooming) interacted = true;
     }, onClick: info => {
       if (info.coordinate) onClick([info.coordinate[0], info.coordinate[1]]);
@@ -43,7 +48,8 @@ export function createMap(map: HTMLDivElement, legend: HTMLElement, caption: HTM
       [[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: 48 });
     deck.setProps({ initialViewState: { longitude: vp.longitude, latitude: vp.latitude, zoom: vp.zoom } });
   }
-  new ResizeObserver(() => fitScenario()).observe(map);
+  const resizeObserver = new ResizeObserver(() => { fitScenario(); overlayDraw(); });
+  resizeObserver.observe(map);
   let cachedScenario: BuiltScenario | undefined;
   let cachedTheme: Theme | undefined;
   let relief: HTMLCanvasElement;
@@ -53,10 +59,14 @@ export function createMap(map: HTMLDivElement, legend: HTMLElement, caption: HTM
     tileLayer = layer;
     if (layer) redraw();
   });
-  return function render(built: BuiltScenario | undefined, result: RunResult | undefined, frameIndex: number,
+  function render(built: BuiltScenario | undefined, result: RunResult | undefined, frameIndex: number,
     quantity: Quantity, dry: number, language: Language, theme: Theme, fit = false, points: [number, number][] = [],
     section: [number, number][] = []) {
     redraw = () => render(built, result, frameIndex, quantity, dry, language, theme, false, points, section);
+    if (overlayResult !== result) { overlay?.destroy(); overlay = undefined; overlayResult = result; }
+    overlayDraw = () => {};
+    overlay?.hide();
+    map.dataset.depthRenderer = 'bitmap';
     const layers: Layer[] = [];
     const t = viewerStrings[language];
     const fmt = (v: number) => new Intl.NumberFormat(language, { maximumFractionDigits: 2 }).format(v);
@@ -97,10 +107,31 @@ export function createMap(map: HTMLDivElement, legend: HTMLElement, caption: HTM
       layers.push(new BitmapLayer({ id: 'hillshade', image: relief!, bounds, opacity: tileLayer ? .55 : 1 }));
       if (result) {
         const max = quantityMaximum(quantity, result, terrain.active);
-        const values = quantityValues(quantity, result.frames[frameIndex], result.envelope, terrain.active, dry);
         const rampName = quantity === 'depth' || quantity === 'maxDepth' ? 'rain' : 'debris';
-        layers.push(new BitmapLayer({ id: 'result', image: canvas(colourGrid(values, terrain.active,
-          grid.nx, grid.ny, max, dataRamp(rampName), quantity === 'timeOfMax' ? -1 : 0), grid.nx, grid.ny), bounds }));
+        if (quantity === 'depth' && result.gpuDepth && result.gpuDepth.device !== lostDevice) {
+          try {
+            overlay ??= new GpuDepthOverlay(result.gpuDepth.device, map, terrain.active, () => {
+              lostDevice = result.gpuDepth?.device;
+              overlay?.destroy(); overlay = undefined; redraw();
+            });
+            const selected = overlay;
+            const gpuFrame = result.gpuDepth.frames[frameIndex];
+            const stops = dataRamp('rain');
+            overlayDraw = () => {
+              const viewport = deck.getViewports()[0];
+              if (viewport) selected.draw(gpuFrame, bounds, p => viewport.project(p), grid.nx, grid.ny, max, dry, stops);
+            };
+            map.dataset.depthRenderer = 'gpu';
+          } catch {
+            overlay?.destroy(); overlay = undefined;
+            lostDevice = result.gpuDepth.device;
+          }
+        }
+        if (map.dataset.depthRenderer !== 'gpu') {
+          const values = quantityValues(quantity, result.frames[frameIndex], result.envelope, terrain.active, dry);
+          layers.push(new BitmapLayer({ id: 'result', image: canvas(colourGrid(values, terrain.active,
+            grid.nx, grid.ny, max, dataRamp(rampName), quantity === 'timeOfMax' ? -1 : 0), grid.nx, grid.ny), bounds }));
+        }
         const bar = element('div', undefined, 'legend-ramp');
         bar.style.background = `linear-gradient(to right, ${Array.from({ length: 4 }, (_, i) => `var(--${rampName}-${i + 1})`).join(', ')})`;
         const ticks = element('div', undefined, 'legend-ticks num');
@@ -144,5 +175,7 @@ export function createMap(map: HTMLDivElement, legend: HTMLElement, caption: HTM
     }
     map.dataset.deckLayers = layers.filter(l => l.id !== 'basemap').map(l => l.id).join(' ');
     deck.setProps({ layers });
-  };
+    overlayDraw();
+  }
+  return Object.assign(render, { destroy: () => { resizeObserver.disconnect(); overlay?.destroy(); deck.finalize(); } });
 }

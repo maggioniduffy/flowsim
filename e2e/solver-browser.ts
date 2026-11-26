@@ -517,3 +517,27 @@ export async function runEnvelopeComparison() {
     return { ...errors, skipReason: undefined };
   } finally { gpu.destroy(); acquired.device.destroy(); }
 }
+
+export async function runDepthFrameComparison() {
+  const acquired = await initGpu();
+  if (!acquired.ok) return { skipReason: acquired.reason, maxDelta: 0 };
+  let buffers: GPUBuffer[] = [];
+  try {
+    const built = await buildDemo();
+    const result = await simulate(built, { backend: 'gpu', device: acquired.device, snapshotIntervalS: 60, keepGpuDepth: true });
+    buffers = result.gpuDepth!.frames;
+    const index = buffers.length - 1, bytes = result.frames[index].h.byteLength;
+    const read = acquired.device.createBuffer({ size: bytes, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    try {
+      const encoder = acquired.device.createCommandEncoder();
+      encoder.copyBufferToBuffer(buffers[index], 0, read, 0, bytes);
+      acquired.device.queue.submit([encoder.finish()]);
+      await read.mapAsync(GPUMapMode.READ);
+      const depths = new Float32Array(read.getMappedRange());
+      let maxDelta = 0;
+      for (let i = 0; i < depths.length; i++) maxDelta = Math.max(maxDelta, Math.abs(depths[i] - result.frames[index].h[i]));
+      read.unmap();
+      return { skipReason: undefined, maxDelta };
+    } finally { read.destroy(); }
+  } finally { buffers.forEach(buffer => buffer.destroy()); acquired.device.destroy(); }
+}

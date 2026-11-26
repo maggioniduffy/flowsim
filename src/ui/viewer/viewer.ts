@@ -20,11 +20,12 @@ type Theme = 'light' | 'dark';
 type Context = { language: Language; theme: Theme };
 
 /** Mount the viewer and update it when the host language or theme changes. */
-export function mountViewer(container: HTMLElement, initial: Context): { update: (language: Language, theme: Theme) => void } {
+export function mountViewer(container: HTMLElement, initial: Context): { update: (language: Language, theme: Theme) => void; destroy: () => void } {
   let { language, theme } = initial;
   let built: BuiltScenario | undefined, result: RunResult | undefined;
   let demo = false, running = false, progress = 0, message = '', error = '', backend = '';
   let frame = 0, dry = 0;
+  let disposed = false;
   let download: { done: number; total: number } | undefined;
   let missingProxy = false;
   let quantity: Quantity = 'depth';
@@ -87,6 +88,7 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
     dry = normalizeOptions(next.grid, next.state, next.options).dryThreshold;
     download = undefined;
     built = next;
+    for (const buffer of result?.gpuDepth?.frames ?? []) buffer.destroy();
     result = undefined;
     points = []; section = []; outside = false;
     demo = isDemo;
@@ -99,12 +101,15 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
     renderMap(true);
     try {
       const gpu = await initGpu();
+      if (disposed) return;
+      if (gpu.ok) gpu.device.addEventListener('uncapturederror', event => console.error('WebGPU validation:', event.error.message));
       backend = gpu.ok ? 'GPU' : 'CPU';
       render();
       result = await simulate(next, {
         backend: gpu.ok ? 'gpu' : 'cpu',
         device: gpu.ok ? gpu.device : undefined,
         snapshotIntervalS: 60,
+        keepGpuDepth: gpu.ok,
         signal: controller.signal,
         onProgress: (time, until) => {
           progress = until ? Math.round(time / until * 100) : 100;
@@ -115,6 +120,11 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
           }
         },
       });
+      if (disposed) {
+        for (const buffer of result.gpuDepth?.frames ?? []) buffer.destroy();
+        result = undefined;
+        return;
+      }
       frame = result.frames.length - 1;
       message = 'done';
     } catch (e) {
@@ -122,10 +132,13 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
       else error = e instanceof Error ? e.message : String(e);
     } finally {
       running = false;
-      render();
+      if (!disposed) render();
     }
   }
   function loadScenario(promise: (controller: AbortController) => Promise<BuiltScenario>, isDemo: boolean): void {
+    stop();
+    for (const buffer of result?.gpuDepth?.frames ?? []) buffer.destroy();
+    result = undefined;
     running = true;
     error = ''; message = ''; missingProxy = false; download = undefined;
     abort = new AbortController();
@@ -314,7 +327,19 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
     renderMap();
   }
   render();
+  const observer = new MutationObserver(() => { if (!container.isConnected) destroy(); });
+  observer.observe(document, { childList: true, subtree: true });
+  function destroy(): void {
+    if (disposed) return;
+    disposed = true;
+    observer.disconnect();
+    abort?.abort(); stop();
+    for (const buffer of result?.gpuDepth?.frames ?? []) buffer.destroy();
+    result = undefined;
+    drawMap.destroy();
+  }
   return {
+    destroy,
     update(nextLanguage, nextTheme) {
       language = nextLanguage;
       theme = nextTheme;
