@@ -229,7 +229,7 @@ including the two left out by decision.
 | 8 | Catchment and Manning periods | P5 | Codex | done | see L13 |
 | 9 | Viewer chunk and advisory | P4 | Codex | done | see L15 |
 | 10 | Time of max | P3 | Codex | done, CI check pending | see L17 |
-| 11 | GLO-30 in the browser | P1 | DeepSeek research, Codex | pendiente | |
+| 11 | GLO-30 in the browser | P1 | DeepSeek research, Codex | part A done (core), part B (viewer) pending | see L18 |
 | 12 | Depth from the GPU buffer | P2 | DeepSeek spike, Codex, DeepSeek review | pendiente | |
 | 13 | CPU/GPU drift | P6 | DeepSeek (CI runs), Opus decides | pendiente | |
 
@@ -298,3 +298,20 @@ including the two left out by decision.
   asserts count > 0 and max |Δ| ≤ 60 s per L16) and a viewer e2e step;
   both run on CI only (laptop heat). Evidence: vitest RED (time 0 masked)
   then GREEN; unit suite 217, lint, typecheck green.
+- L18 (2026-11-26): slice 11 part A done. `worker/dem-proxy/` (separate
+  Worker "flowsim-dem-proxy", manual deploy): GET/HEAD only for the exact
+  GLO-30 tile path pattern, fixed upstream host, Range passed through,
+  CORS from `ALLOWED_ORIGINS`, `Access-Control-Expose-Headers` for
+  Content-Range/Length/Accept-Ranges/ETag, OPTIONS 204, other methods 405,
+  other paths 404. `src/terrain/glo30.ts`: `glo30Tiles(bbox)` and
+  `readGlo30(bbox, baseUrl)` — HEAD per tile, geotiff `fromUrl` windows
+  (bbox plus one pixel), mosaic into one `Dem`; 404 tiles filled with 0 m
+  (AWS registry) and listed in `Dem.missingTiles`; tiles with different
+  widths (high latitudes) rejected; abort and progress. `readDemImage` is
+  shared with `readDem`. `buildScenario` takes `options.demProvider` for
+  `terrain.dem.uri` starting with "glo30:" (bbox from the catchment
+  lon/lat vertices). Evidence: `tests/glo30.test.ts`,
+  `tests/dem-proxy.test.ts`, `tests/scenario-glo30-provider.test.ts` RED
+  then GREEN (no network); unit suite 217. Not checked against a real tile
+  or a deployed proxy. Risk item 2 (proxy is a network boundary):
+  independent review pending.

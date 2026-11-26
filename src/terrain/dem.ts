@@ -21,6 +21,8 @@ export interface Dem {
   geotransform: { originX: number; originY: number; pixelWidth: number; pixelHeight: number };
   rasterType: "area" | "point";
   source: DemSource;
+  /** Tile IDs filled with sea level because the source returned 404. */
+  missingTiles?: string[];
 }
 
 /**
@@ -50,6 +52,15 @@ export async function readDem(
   } catch (error) {
     throw new Error("Invalid or unreadable TIFF bytes", { cause: error });
   }
+  return readDemImage(image, source, options);
+}
+
+/** Decode a GeoTIFF image using the same metadata and nodata rules as readDem. */
+export async function readDemImage(
+  image: Awaited<ReturnType<Awaited<ReturnType<typeof fromArrayBuffer>>["getImage"]>>,
+  source: DemSource,
+  options: { window?: [number, number, number, number]; maxCells?: number; signal?: AbortSignal } = {},
+): Promise<Dem> {
   if (image.getSamplesPerPixel() !== 1)
     throw new Error("DEM must have exactly one sample per pixel (one band)");
   const fullWidth = image.getWidth();
@@ -69,6 +80,40 @@ export async function readDem(
   if (!Number.isFinite(maxCells) || maxCells < 1 || width * height > maxCells)
     throw new RangeError("DEM exceeds maxCells limit");
 
+  const metadata = demImageMetadata(image);
+  const { pixelWidth, pixelHeight } = metadata.geotransform;
+  const originX = metadata.geotransform.originX + x0 * pixelWidth;
+  const originY = metadata.geotransform.originY - y0 * pixelHeight;
+  const { crs, rasterType } = metadata;
+  const nodataValue = image.getGDALNoData();
+  const raster = await image.readRasters({
+    samples: [0], window: [x0, y0, x1, y1], interleave: true, signal: options.signal,
+  });
+  const elevation = Float64Array.from(raster);
+  let nodataCount = 0;
+  if (nodataValue !== null) {
+    const roundedNodata = raster instanceof Float32Array
+      ? Math.fround(nodataValue)
+      : nodataValue;
+    for (let i = 0; i < elevation.length; i++) {
+      if (
+        elevation[i] === nodataValue || elevation[i] === roundedNodata ||
+        (Number.isNaN(nodataValue) && Number.isNaN(elevation[i]))
+      ) {
+        elevation[i] = NaN;
+        nodataCount++;
+      }
+    }
+  }
+  return {
+    width, height, elevation, nodataValue, nodataCount, crs,
+    geotransform: { originX, originY, pixelWidth, pixelHeight },
+    rasterType, source,
+  };
+}
+
+/** Extract the same north-up georeferencing used by readDem. */
+export function demImageMetadata(image: Awaited<ReturnType<Awaited<ReturnType<typeof fromArrayBuffer>>["getImage"]>>): Pick<Dem, "geotransform" | "crs" | "rasterType"> {
   const directory = image.getFileDirectory();
   const transform = directory.getValue("ModelTransformation");
   const scale = directory.getValue("ModelPixelScale");
@@ -106,8 +151,6 @@ export async function readDem(
     originX -= pixelWidth / 2;
     originY += pixelHeight / 2;
   }
-  originX += x0 * pixelWidth;
-  originY -= y0 * pixelHeight;
   const projected = keys?.ProjectedCSTypeGeoKey;
   const geographic = keys?.GeographicTypeGeoKey;
   const code = projected ?? geographic;
@@ -115,31 +158,7 @@ export async function readDem(
     epsg: code == null || code === 32767 ? null : code,
     kind: projected != null ? "projected" : geographic != null ? "geographic" : "unknown",
   };
-  const nodataValue = image.getGDALNoData();
-  const raster = await image.readRasters({
-    samples: [0], window: [x0, y0, x1, y1], interleave: true,
-  });
-  const elevation = Float64Array.from(raster);
-  let nodataCount = 0;
-  if (nodataValue !== null) {
-    const roundedNodata = raster instanceof Float32Array
-      ? Math.fround(nodataValue)
-      : nodataValue;
-    for (let i = 0; i < elevation.length; i++) {
-      if (
-        elevation[i] === nodataValue || elevation[i] === roundedNodata ||
-        (Number.isNaN(nodataValue) && Number.isNaN(elevation[i]))
-      ) {
-        elevation[i] = NaN;
-        nodataCount++;
-      }
-    }
-  }
-  return {
-    width, height, elevation, nodataValue, nodataCount, crs,
-    geotransform: { originX, originY, pixelWidth, pixelHeight },
-    rasterType, source,
-  };
+  return { geotransform: { originX, originY, pixelWidth, pixelHeight }, crs, rasterType };
 }
 
 /** Licence Art. 6(b): notice for adapted or modified WorldDEM-30 data. */
