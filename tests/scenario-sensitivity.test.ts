@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+import { runCpu, sensitivityEnsemble, volumeComparisons } from "../scenarios/run";
+import { createState } from "../src/core/grid";
+
+const grid = { nx: 3, ny: 1, dx: 10, dy: 10 };
+
+describe("scenario sensitivity", () => {
+  it("preserves the default CPU result shape", () => {
+    const result = runCpu({ grid, state: createState(grid), options: {},
+      outputTimes: [0, 1] });
+    expect(Object.keys(result)).toEqual(["snapshots", "dts", "states"]);
+    expect(Object.keys(result.snapshots[0])).toEqual(["time", "volume",
+      "rainVolume", "maxDepth", "minDepth", "wetCells", "finite"]);
+  });
+
+  it("compares perturbations against the unperturbed drainage", () => {
+    const state = createState(grid);
+    state.h.set([0.1, 0.2, 0.3]);
+    const input = { grid, state, options: { boundaries: {
+      right: { type: "outflow" as const } } }, outputTimes: [0, 1, 2] };
+    const cpu = runCpu(input);
+    const result = sensitivityEnsemble(input, cpu.states, 1, [0, 1e-7, 1e-6, 1e-5]);
+    expect(result.map((r) => r.epsilon)).toEqual([0, 1e-7, 1e-6, 1e-5]);
+    expect(result[0].comparisons[0].maxAbsH).toBe(0);
+    expect(result[0].comparisons[0].relativeL1H).toBe(0);
+    expect(result[0].addedVolume).toBe(0);
+    expect(result[0].volumes).toHaveLength(3);
+    expect(result[0].volumes.every((v) => v.deltaVolume === 0)).toBe(true);
+    expect(result[1].addedVolume).toBeCloseTo(3 * 100 * 1e-7);
+    expect(result[1].volumes[1].deltaVolume).toBeCloseTo(result[1].addedVolume);
+    expect(result[1].volumes[1].relativeToRain).toBeNull();
+    for (let i = 1; i < result.length; i++) {
+      expect(result[i].comparisons[0].maxAbsH)
+        .toBeGreaterThan(result[i - 1].comparisons[0].maxAbsH);
+      expect(result[i].comparisons[0].relativeL1H)
+        .toBeGreaterThan(result[i - 1].comparisons[0].relativeL1H);
+    }
+  });
+
+  it("reports zero volume differences for identical snapshots", () => {
+    const cpu = runCpu({ grid, state: createState(grid), options: {},
+      outputTimes: [0, 1] });
+    expect(volumeComparisons(cpu.snapshots, cpu.snapshots)).toEqual(
+      cpu.snapshots.map((s) => ({ time: s.time, volume: s.volume,
+        deltaVolume: 0, relativeToRain: null })));
+    const reference = { ...cpu.snapshots[1], volume: 10, rainVolume: 20 };
+    expect(volumeComparisons([reference], [{ ...reference, volume: 8 }]))
+      .toEqual([{ time: 1, volume: 8, deltaVolume: -2, relativeToRain: -0.1 }]);
+  });
+});

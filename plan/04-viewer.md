@@ -369,3 +369,16 @@ including the two left out by decision.
   unit suite 220, lint, typecheck green. e2e (GPU frame = CPU frame of the
   same run within 1e-6 m; overlay has visible pixels; no WebGPU validation
   error) runs on CI. Risk items 3 and 6: independent review pending.
+- L23 (2026-11-26): slice 13 diagnostic tool. `npm run scenario --
+  --backend both --sensitivity` (scenarios/run.ts, cli.mjs) adds: CPU
+  ensemble restarted at the end of the storm with h + ε on wet cells
+  (ε = 1e-7, 1e-6, 1e-5 m), max |Δh| and relative L1 per output time next
+  to the GPU–CPU comparison; total volume of CPU, GPU and every member with
+  Δvolume against CPU (absolute and over cumulative rain) and the volume
+  the perturbation itself adds; the 5 worst GPU–CPU cells at the last
+  time. Outflow is not accounted (doing so needs a hook in
+  `src/cpu/second-order.ts`; not taken, to keep the solver untouched), so
+  volume differences mix storage and outflow. `scenario-glo30.yml` runs it
+  and now also triggers on `fm/fase-4-**`. Evidence:
+  `tests/scenario-sensitivity.test.ts` RED then GREEN; scenario tests,
+  lint, typecheck green. No real-data run locally (heat).

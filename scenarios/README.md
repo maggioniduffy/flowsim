@@ -5,6 +5,30 @@ storm. Results are **sin verificar para sitios reales**. The GLO-30 tile is not
 committed; the scenario workflow downloads it in CI, runs CPU and SwiftShader,
 and uploads the report and summary.
 
+Use `--sensitivity` with `--backend both` to add a diagnostic to the JSON
+report and Markdown summary. At the first output at or after storm end, it
+restarts three CPU runs and adds ε = 1e-7, 1e-6 or 1e-5 m to each cell
+with positive depth. Before that restart their volumes equal the baseline;
+if no output reaches storm end, no ensemble is produced.
+
+For every output time the report shows the unperturbed CPU and GPU stored
+water volumes and cumulative rain volume, in m³. It also shows each ensemble
+member's stored volume, the signed difference from CPU (GPU or member minus
+CPU) in m³, and that difference divided by cumulative rain volume. The ratio
+is dimensionless and is `null` in JSON (— in the summary) when rain volume
+is zero. Each member reports the volume added at restart, ε times the area
+of cells with positive depth, in m³. After restart, the report compares each
+member's maximum absolute depth difference (m) and relative L1 depth difference
+(sum of absolute depth differences divided by sum of absolute CPU depths)
+alongside the GPU comparison. It lists the five largest GPU–CPU depth
+differences at the last output with cell index, x/y grid coordinates, CPU
+and GPU depth, bed elevation and absolute difference (depths and bed in m).
+
+The sensitivity diagnostic makes no tolerance decision. The existing general
+report checks, including GPU agreement, remain separate. Outflow is not
+accounted for, so volume differences mix storage and outflow and are not a
+mass balance.
+
 Licence notices for adapted or modified data and distribution:
 
 > produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus

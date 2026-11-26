@@ -8,6 +8,7 @@ import { createServer } from "vite";
 const help = `Usage: npm run scenario -- --scenario PATH [options]
   --scenario PATH       Scenario JSON v0 (uris resolve relative to it)
   --backend cpu|gpu|both  (default cpu)
+  --sensitivity         CPU perturbation and volume diagnostics (both only)
   --software-gpu        Chromium SwiftShader
   --chromium PATH       Custom Chromium executable
   --until SECONDS       Simulated end time (default: last output time)
@@ -57,6 +58,35 @@ function summary(report) {
         lines.push(`| ${c.time} | ${c.maxAbsH} | ${c.maxAbsHu} | ` +
           `${c.maxAbsHv} | ${c.relativeL1H} |`);
     }
+    lines.push("");
+  }
+  if (report.sensitivity) {
+    lines.push("## Sensitivity volumes", "",
+      "Δvolume is relative to CPU; relative Δvolume is divided by cumulative rain (— when zero).", "",
+      "| Time (s) | CPU volume (m³) | Rain volume (m³) | Run | Volume (m³) | Δvolume (m³) | Δvolume / rain | Added at restart (m³) |",
+      "| ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |");
+    for (const cpu of report.backends.cpu.snapshots) {
+      const gpu = report.sensitivity.gpuVolumes?.find((v) => v.time === cpu.time);
+      lines.push(`| ${cpu.time} | ${cpu.volume} | ${cpu.rainVolume} | GPU | ${gpu?.volume ?? "—"} | ${gpu?.deltaVolume ?? "—"} | ${gpu?.relativeToRain ?? "—"} | — |`);
+      for (const member of report.sensitivity.ensemble) {
+        const v = member.volumes.find((entry) => entry.time === cpu.time);
+        if (v) lines.push(`| ${cpu.time} | ${cpu.volume} | ${cpu.rainVolume} | CPU ε=${member.epsilon} m | ${v.volume} | ${v.deltaVolume} | ${v.relativeToRain ?? "—"} | ${member.addedVolume} |`);
+      }
+    }
+    lines.push("");
+    lines.push("## Sensitivity", "", "| Time (s) | GPU max Δh (m) | GPU relative L1 h | CPU ε (m) | CPU max Δh (m) | CPU relative L1 h |",
+      "| ---: | ---: | ---: | ---: | ---: | ---: |");
+    for (const member of report.sensitivity.ensemble) {
+      for (const c of member.comparisons) {
+        const gpu = report.backends.gpu?.comparisons?.find((g) => g.time === c.time);
+        lines.push(`| ${c.time} | ${gpu?.maxAbsH ?? "—"} | ${gpu?.relativeL1H ?? "—"} | ${member.epsilon} | ${c.maxAbsH} | ${c.relativeL1H} |`);
+      }
+    }
+    lines.push("", "Worst GPU–CPU cells at the last output:", "",
+      "| Index | x | y | CPU h (m) | GPU h (m) | Bed (m) | Absolute Δh (m) |",
+      "| ---: | ---: | ---: | ---: | ---: | ---: | ---: |");
+    for (const c of report.sensitivity.worstCells)
+      lines.push(`| ${c.index} | ${c.x} | ${c.y} | ${c.cpuDepth} | ${c.gpuDepth} | ${c.bed} | ${c.absDifference} |`);
     lines.push("");
   }
   lines.push("## Checks", "", ...Object.entries(report.checks)
@@ -111,6 +141,7 @@ async function gpuRun(server, built, cpu, options) {
 async function main() {
   const { values: opts } = parseArgs({ options: {
     scenario: { type: "string" }, backend: { type: "string", default: "cpu" },
+    sensitivity: { type: "boolean" },
     "software-gpu": { type: "boolean" }, chromium: { type: "string" },
     until: { type: "string" }, "max-dem-cells": { type: "string" },
     out: { type: "string" }, summary: { type: "string" },
@@ -120,6 +151,8 @@ async function main() {
   if (!opts.scenario || !opts.out) throw Error("--scenario and --out required");
   if (!["cpu", "gpu", "both"].includes(opts.backend))
     throw Error("--backend must be cpu, gpu, or both");
+  if (opts.sensitivity && opts.backend !== "both")
+    throw Error("--sensitivity requires --backend both");
   const until = opts.until === undefined ? undefined : Number(opts.until);
   if (opts.until !== undefined && (!opts.until.trim() ||
     !Number.isFinite(until) || until < 0))
@@ -141,23 +174,42 @@ async function main() {
   try {
     const { buildScenario } =
       await server.ssrLoadModule("/src/scenario/build.ts");
-    const { runCpu, compare } = await server.ssrLoadModule("/scenarios/run.ts");
+    const { runCpu, compare, sensitivityEnsemble, volumeComparisons } =
+      await server.ssrLoadModule("/scenarios/run.ts");
     const dem = await server.ssrLoadModule("/src/terrain/dem.ts");
     const built = await buildScenario(json, load, { maxDemCells: maxCells });
     const start = performance.now();
     const cpu = runCpu(built, until);
     const backends = { cpu: { snapshots: cpu.snapshots, steps: cpu.dts.length,
       wallSeconds: seconds(start) } };
+    let resultStates;
     if (opts.backend !== "cpu") {
       const gpuStart = performance.now();
       try {
         const result = await gpuRun(server, built, cpu, opts);
+        resultStates = result.states;
         backends.gpu = result.skipped ? result : {
           snapshots: result.snapshots, wallSeconds: seconds(gpuStart),
           adapter: opts["software-gpu"] ? "SwiftShader" : "hardware",
           comparisons: compare(cpu.states, result.states),
         };
       } catch (error) { backends.gpu = { skipped: String(error) }; }
+    }
+    let sensitivity;
+    if (opts.sensitivity) {
+      const ensemble = sensitivityEnsemble(built, cpu.states,
+        built.scenario.storm.durationS);
+      const gpuStates = backends.gpu?.skipped ? null : resultStates;
+      const lastCpu = cpu.states.at(-1);
+      const lastGpu = gpuStates?.at(-1);
+      const worstCells = lastCpu && lastGpu ? Array.from(lastCpu.h, (depth, i) => ({
+        index: i, x: i % built.grid.nx, y: Math.floor(i / built.grid.nx),
+        cpuDepth: depth, gpuDepth: lastGpu.h[i], bed: built.state.z[i],
+        absDifference: Math.abs(depth - lastGpu.h[i]),
+      })).sort((a, b) => b.absDifference - a.absDifference).slice(0, 5) : [];
+      const gpuVolumes = backends.gpu?.snapshots ?
+        volumeComparisons(cpu.snapshots, backends.gpu.snapshots) : null;
+      sensitivity = { gpuVolumes, ensemble, worstCells };
     }
     const snapshots = Object.values(backends).flatMap((b) => b.snapshots ?? []);
     const comparisons = backends.gpu?.comparisons;
@@ -184,7 +236,7 @@ async function main() {
           .startsWith("Copernicus DEM GLO-30")
           ? [dem.COPERNICUS_GLO30_MODIFIED_NOTICE,
             dem.COPERNICUS_GLO30_LIABILITY]
-          : [], backends, checks };
+          : [], backends, checks, ...(sensitivity ? { sensitivity } : {}) };
     await write(opts.out, `${JSON.stringify(report, null, 2)}\n`);
     if (opts.summary) await write(opts.summary, summary(report));
     if (checks.gpuAgreement === false) console.error("WARN: GPU disagreement");
