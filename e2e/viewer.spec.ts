@@ -19,7 +19,7 @@ test('viewer runs the demo and translates its provenance', async ({ page }) => {
   await page.getByTestId('replay-play').click();
   await expect.poll(async () => Number(await map.getAttribute('data-frame-time'))).toBeGreaterThan(0);
   await page.getByTestId('replay-play').click();
-  await page.getByRole('button', { name: 'Calado máximo' }).click();
+  await page.getByRole('button', { name: 'Calado máximo', exact: true }).click();
   await expect(map).toHaveAttribute('data-quantity', 'maxDepth');
   await expect(page.locator('.map-legend')).toContainText('envolvente');
   await page.getByRole('button', { name: 'Tiempo del calado máximo' }).click();
@@ -80,4 +80,43 @@ test('dark narrow viewport fits', async ({ page }) => {
   await expect(page.getByRole('status')).toContainText('Ejecución completada', { timeout: 180000 });
   expect((await page.getByTestId('replay-range').boundingBox())!.width).toBeGreaterThanOrEqual(200);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('loads a GLO-30 scenario through the proxy', async ({ page }) => {
+  test.setTimeout(300_000);
+  const { demoDem, DEMO_SCENARIO } = await import('../src/demo/demo-scenario');
+  const bytes = Buffer.from(demoDem());
+  const tile = 'Copernicus_DSM_COG_10_S39_00_W069_00_DEM';
+  await page.route('http://dem-proxy.test/**', async route => {
+    const request = route.request();
+    const headers = { 'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'HEAD, GET, OPTIONS',
+      'Access-Control-Allow-Headers': 'Range',
+      'Access-Control-Expose-Headers': 'Content-Range, Content-Length, Accept-Ranges',
+      'Accept-Ranges': 'bytes' };
+    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    if (new URL(request.url()).pathname !== `/${tile}/${tile}.tif`)
+      return route.fulfill({ status: 404, headers });
+    if (request.method() === 'HEAD') {
+      await new Promise(resolve => setTimeout(resolve, 500));
+      return route.fulfill({ status: 200, headers: { ...headers, 'Content-Length': String(bytes.length) } });
+    }
+    const range = request.headers().range?.match(/^bytes=(\d+)-(\d*)$/);
+    if (range) {
+      const start = Number(range[1]), end = Math.min(range[2] ? Number(range[2]) : bytes.length - 1, bytes.length - 1);
+      return route.fulfill({ status: 206, headers: { ...headers,
+        'Content-Range': `bytes ${start}-${end}/${bytes.length}`, 'Content-Length': String(end - start + 1) },
+      body: bytes.subarray(start, end + 1) });
+    }
+    return route.fulfill({ status: 200, headers, body: bytes });
+  });
+  await page.goto('/viewer');
+  const scenario = { ...DEMO_SCENARIO, terrain: { ...DEMO_SCENARIO.terrain,
+    dem: { ...DEMO_SCENARIO.terrain.dem, uri: 'glo30:auto' } } };
+  await page.locator('input[type=file]').setInputFiles({ name: 'scenario.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(scenario)) });
+  await expect(page.getByRole('status').filter({ hasText: 'Descargando GLO-30' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Ejecución completada' })).toBeVisible({ timeout: 180000 });
+  await expect(page.getByTestId('provenance')).toContainText('© DLR e.V. 2010-2014');
+  await expect(page.getByTestId('provenance')).toContainText('produced using Copernicus WorldDEM-30');
 });
