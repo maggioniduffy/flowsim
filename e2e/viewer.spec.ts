@@ -22,6 +22,10 @@ test('viewer runs the demo and translates its provenance', async ({ page }) => {
   await page.getByRole('button', { name: 'Calado máximo' }).click();
   await expect(map).toHaveAttribute('data-quantity', 'maxDepth');
   await expect(page.locator('.map-legend')).toContainText('envolvente');
+  await page.getByRole('button', { name: 'Tiempo del calado máximo' }).click();
+  await expect(map).toHaveAttribute('data-quantity', 'timeOfMax');
+  await expect(page.locator('.map-legend')).toContainText('min');
+  await expect(page.locator('.map-legend')).toContainText('sólo celdas con calado máximo ≥ 1 cm');
   await range.fill('2');
   const beforeKey = Number(await map.getAttribute('data-frame-time'));
   await range.focus();
@@ -34,6 +38,7 @@ test('viewer runs the demo and translates its provenance', async ({ page }) => {
   const depth = page.getByRole('img', { name: /Calado/ });
   await expect(depth).toBeVisible({ timeout: 30000 });
   await expect(depth.locator('polyline')).not.toHaveCount(0);
+  await expect(page.locator('.point-card')).toContainText(/Tiempo del calado máximo: (\d{2}:\d{2}|—)/);
   await canvas.click({ position: { x: 20, y: box.height / 2 } });
   await expect(page.getByRole('status').filter({ hasText: 'Fuera de la cuenca' })).toBeVisible();
   await page.getByRole('button', { name: 'Sección', exact: true }).click();

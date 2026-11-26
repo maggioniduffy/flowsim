@@ -100,20 +100,21 @@ export function createMap(map: HTMLDivElement, legend: HTMLElement, caption: HTM
         const values = quantityValues(quantity, result.frames[frameIndex], result.envelope, terrain.active, dry);
         const rampName = quantity === 'depth' || quantity === 'maxDepth' ? 'rain' : 'debris';
         layers.push(new BitmapLayer({ id: 'result', image: canvas(colourGrid(values, terrain.active,
-          grid.nx, grid.ny, max, dataRamp(rampName), 0), grid.nx, grid.ny), bounds }));
+          grid.nx, grid.ny, max, dataRamp(rampName), quantity === 'timeOfMax' ? -1 : 0), grid.nx, grid.ny), bounds }));
         const bar = element('div', undefined, 'legend-ramp');
         bar.style.background = `linear-gradient(to right, ${Array.from({ length: 4 }, (_, i) => `var(--${rampName}-${i + 1})`).join(', ')})`;
         const ticks = element('div', undefined, 'legend-ticks num');
         ticks.append(element('span', '0'), element('span', fmt(max / 2)), element('span', fmt(max)));
         const time = result.times[frameIndex];
-        const timeText = quantity.startsWith('max') ? `${t.envelope} 0–${formatTime(result.times.at(-1)!)}`
+        const timeText = quantity.startsWith('max') || quantity === 'timeOfMax' ? `${t.envelope} 0–${formatTime(result.times.at(-1)!)}`
           : formatTime(time);
         const sources = element('div', undefined, 'legend-sources');
         for (const p of built.provenance) {
           sources.append(element('div', `${t[p.input]}: ${p.source} · ${p.period || t.missing}`));
         }
-        legend.append(element('strong', t[quantity]), bar, ticks,
+        legend.append(element('strong', quantity === 'timeOfMax' ? `${t[quantity]} (${t.minutes})` : t[quantity]), bar, ticks,
           element('p', timeText, 'num'), sources, element('p', t.sourcesInPanel, 'legend-panel-note'));
+        if (quantity === 'timeOfMax') legend.append(element('p', t.timeOfMaxNote));
         map.dataset.frameTime = String(time);
       }
       layers.push(new PathLayer({ id: 'catchment',

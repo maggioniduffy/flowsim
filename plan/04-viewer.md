@@ -228,7 +228,7 @@ including the two left out by decision.
 |---|-------|-------|-------|--------|--------|
 | 8 | Catchment and Manning periods | P5 | Codex | done | see L13 |
 | 9 | Viewer chunk and advisory | P4 | Codex | done | see L15 |
-| 10 | Time of max | P3 | Codex + DeepSeek review | pendiente | |
+| 10 | Time of max | P3 | Codex | done, CI check pending | see L17 |
 | 11 | GLO-30 in the browser | P1 | DeepSeek research, Codex | pendiente | |
 | 12 | Depth from the GPU buffer | P2 | DeepSeek spike, Codex, DeepSeek review | pendiente | |
 | 13 | CPU/GPU drift | P6 | DeepSeek (CI runs), Opus decides | pendiente | |
@@ -281,3 +281,20 @@ including the two left out by decision.
   `tests/viewer-basemap.test.ts` RED then GREEN (3 tests); unit suite 210,
   lint, typecheck green. The CARTO path was not exercised in a browser
   with a key.
+- L16 (2026-11-26, before the slice 10 CI run): rule for P3. Time of max
+  depth is shown only for cells with max h ≥ 0.01 m (display choice, not a
+  physical constant; below it the f32/f64 first-exceedance time on flat
+  peaks is not meaningful, L8). Acceptance: on the demo (CPU vs GPU, same
+  steps), every active cell with max h ≥ 0.01 m on both backends has
+  |Δ time of max| ≤ 60 s (the demo output interval). If CI fails it, the
+  fallback is a tolerance-based exceedance rule in both envelopes.
+- L17 (2026-11-26): slice 10 done locally. Quantity "Tiempo del calado
+  máximo" (minutes; scale = latest time among shown cells), masked to
+  active cells with max h ≥ 0.01 m (`TIME_OF_MAX_MIN_DEPTH`, compared in
+  f32); time 0 is kept. Point panel adds the time of max (or "—") and the
+  1 cm note; legend label in minutes. The envelope rule and
+  `envelope.wgsl` are unchanged. New e2e "demo time of maximum depth
+  agrees between CPU and GPU" (replayed CPU steps, demo at 60 s outputs,
+  asserts count > 0 and max |Δ| ≤ 60 s per L16) and a viewer e2e step;
+  both run on CI only (laptop heat). Evidence: vitest RED (time 0 masked)
+  then GREEN; unit suite 217, lint, typecheck green.

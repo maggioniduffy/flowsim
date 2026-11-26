@@ -16,6 +16,7 @@ it("samples a still lake, inactive cells, and nearest-cell sections", async () =
   const location = (k: number) => cellCentre(built.terrain, k % built.grid.nx, Math.floor(k / built.grid.nx));
   const p = location(active);
   const series = pointSeries(result, built, ...p);
+  expect(series?.max.tMaxH).toBe(result.envelope.tMaxH[active]);
   expect(series?.depth).toEqual([1, 1, 1]);
   expect(series?.speed).toEqual([0, 0, 0]);
   expect(pointSeries(result, built, ...location(inactive))).toBeNull();

@@ -137,6 +137,8 @@ surface along a line. Every panel shows the inputs' sources and periods,
 and the notice "Modelo verificado con casos de referencia; sin verificar
 para sitios reales" is always visible.
 
+Time of maximum depth is shown only for cells whose maximum depth is at least 1 cm.
+
 The background is a hillshade of the scenario DEM. A CARTO basemap is
 added only when the build variable `VITE_CARTO_KEY` holds a CARTO
 basemaps key, as in the host app; its attribution is then always shown.

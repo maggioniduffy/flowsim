@@ -11,7 +11,7 @@ import type { BuiltScenario } from '../../scenario/build';
 import { element } from '../dom';
 import { viewerStrings, type Language } from '../i18n';
 import { createMap } from './map';
-import { quantities, type Quantity } from './quantities';
+import { quantities, TIME_OF_MAX_MIN_DEPTH, type Quantity } from './quantities';
 import { formatTime, renderTimeline } from './timeline';
 
 type Theme = 'light' | 'dark';
@@ -152,7 +152,9 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
             cursorX: result!.times[frame] / 60,
             series: [{ name, style: 'water', values: values.map((v, i) => [sample.times[i] / 60, v]) }] }));
         }
-        card.append(element('p', `${t.envelope}: ${t.depth} ${fmt(sample.max.h)} · ${t.speed} ${fmt(sample.max.speed)} · ${t.unitQ} ${fmt(sample.max.unitQ)}`, 'num'),
+        const maxTime = sample.max.h >= Math.fround(TIME_OF_MAX_MIN_DEPTH) ? formatTime(sample.max.tMaxH) : '—';
+        card.append(element('p', `${t.envelope}: ${t.depth} ${fmt(sample.max.h)} · ${t.speed} ${fmt(sample.max.speed)} · ${t.unitQ} ${fmt(sample.max.unitQ)} · ${t.timeOfMax}: ${maxTime}`, 'num'),
+          element('p', t.timeOfMaxNote),
           element('p', provenance));
         const remove = element('button', t.remove, 'pill');
         remove.onclick = () => { points = points.filter((_, i) => i !== index); render(); };
