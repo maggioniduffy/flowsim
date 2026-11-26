@@ -19,6 +19,7 @@ export interface ProvenanceEntry {
   source: string;
   period: string;
   verified: boolean;
+  missingTiles?: string[];
 }
 /** Solver-ready scenario and its input provenance. */
 export interface BuiltScenario {
@@ -87,7 +88,7 @@ export async function buildScenario(
   const provenance: ProvenanceEntry[] = [
     { input: "terrain", label: dem.source.name,
       source: dem.source.attribution, period: dem.source.period,
-      verified: dem.source.verified },
+      verified: dem.source.verified, ...(dem.missingTiles?.length ? { missingTiles: dem.missingTiles } : {}) },
     { input: "catchment", label: t.catchmentSource, source: t.catchmentSource,
       period: t.catchmentPeriod, verified: false },
     ...manning.provenance.map((p): ProvenanceEntry => ({ input: "manning",

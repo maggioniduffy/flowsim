@@ -5,6 +5,8 @@ import { addPoint, addSectionPoint } from './tools';
 import { initGpu } from '../../gpu/device';
 import { normalizeOptions } from '../../core/scenario';
 import { buildDemo } from '../../demo/demo-scenario';
+import { glo30Tiles, readGlo30 } from '../../terrain/glo30';
+import { COPERNICUS_GLO30_MODIFIED_NOTICE } from '../../terrain/dem';
 import { loadScenarioFiles } from '../../results/load';
 import { simulate, type RunResult } from '../../results/simulate';
 import type { BuiltScenario } from '../../scenario/build';
@@ -23,6 +25,8 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
   let built: BuiltScenario | undefined, result: RunResult | undefined;
   let demo = false, running = false, progress = 0, message = '', error = '', backend = '';
   let frame = 0, dry = 0;
+  let download: { done: number; total: number } | undefined;
+  let missingProxy = false;
   let quantity: Quantity = 'depth';
   let tool: 'pan' | 'point' | 'section' = 'pan';
   let points: LonLat[] = [], section: LonLat[] = [];
@@ -81,6 +85,7 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
     stop();
     frame = 0;
     dry = normalizeOptions(next.grid, next.state, next.options).dryThreshold;
+    download = undefined;
     built = next;
     result = undefined;
     points = []; section = []; outside = false;
@@ -122,12 +127,18 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
   }
   function loadScenario(promise: (controller: AbortController) => Promise<BuiltScenario>, isDemo: boolean): void {
     running = true;
+    error = ''; message = ''; missingProxy = false; download = undefined;
     abort = new AbortController();
     const controller = abort;
     render();
-    void promise(controller).then(b => run(b, isDemo, controller), e => {
-      running = false;
-      error = e instanceof Error ? e.message : String(e);
+    void promise(controller).then(b => {
+      controller.signal.throwIfAborted();
+      return run(b, isDemo, controller);
+    }).catch(e => {
+      running = false; download = undefined;
+      if (e instanceof DOMException && e.name === 'AbortError') message = 'cancelled';
+      else if (e instanceof Error && e.message === 'glo30: requires options.demProvider') missingProxy = true;
+      else error = e instanceof Error ? e.message : String(e);
       render();
     });
   }
@@ -223,12 +234,23 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
     input.onchange = () => {
       if (!input.files?.length) return;
       const files = Array.from(input.files);
-      loadScenario(() => loadScenarioFiles(files), false);
+      loadScenario(controller => loadScenarioFiles(files, {
+        demProvider: import.meta.env.VITE_DEM_PROXY_URL ? async (_spec, bbox) => {
+          download = { done: 0, total: glo30Tiles(bbox).length }; render();
+          return readGlo30(bbox, import.meta.env.VITE_DEM_PROXY_URL!, {
+            signal: controller.signal, onProgress: (done, total) => { download = { done, total }; render(); },
+          });
+        } : undefined,
+      }), false);
     };
     label.append(input);
     panel.append(demoButton, label, element('h2', t.run));
     if (backend) panel.append(element('p', backend === 'GPU' ? 'GPU' : t.cpu));
     if (running) {
+      if (download) {
+        const status = element('p', `${t.gloProgress}: ${download.done}/${download.total} ${t.gloTiles}`);
+        status.setAttribute('role', 'status'); panel.append(status);
+      }
       const bar = element('progress');
       bar.max = 100;
       bar.value = progress;
@@ -243,8 +265,8 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
       status.setAttribute('role', 'status');
       panel.append(status);
     }
-    if (error) {
-      const alert = element('p', error);
+    if (error || missingProxy) {
+      const alert = element('p', missingProxy ? t.gloMissingProxy : error);
       alert.setAttribute('role', 'alert');
       panel.append(alert);
     }
@@ -273,6 +295,10 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
         detail.append(element('div', p.label && p.label !== p.source ? `${p.source} · ${p.label}` : p.source),
           element('div', p.period || t.missing),
           element('span', p.verified ? t.verified : t.unverified, 'provenance-chip'));
+        if (p.input === 'terrain' && built.scenario.terrain.dem.uri.startsWith('glo30:')) {
+          detail.append(element('div', COPERNICUS_GLO30_MODIFIED_NOTICE));
+          if (p.missingTiles?.length) detail.append(element('div', `${t.gloMissingTiles}: ${p.missingTiles.join(', ')}`));
+        }
         list.append(detail);
       }
       prov.append(list, element('p', built.outlet.auto ? t.outletAuto : t.outletGiven));

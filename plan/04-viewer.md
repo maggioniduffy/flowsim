@@ -228,8 +228,8 @@ including the two left out by decision.
 |---|-------|-------|-------|--------|--------|
 | 8 | Catchment and Manning periods | P5 | Codex | done | see L13 |
 | 9 | Viewer chunk and advisory | P4 | Codex | done | see L15 |
-| 10 | Time of max | P3 | Codex | done, CI check pending | see L17 |
-| 11 | GLO-30 in the browser | P1 | DeepSeek research, Codex | part A done (core), part B (viewer) pending | see L18 |
+| 10 | Time of max | P3 | Codex | done | see L17, L19 |
+| 11 | GLO-30 in the browser | P1 | DeepSeek research, Codex | done, proxy review pending | see L18–L20 |
 | 12 | Depth from the GPU buffer | P2 | DeepSeek spike, Codex, DeepSeek review | pendiente | |
 | 13 | CPU/GPU drift | P6 | DeepSeek (CI runs), Opus decides | pendiente | |
 
@@ -315,3 +315,21 @@ including the two left out by decision.
   then GREEN (no network); unit suite 217. Not checked against a real tile
   or a deployed proxy. Risk item 2 (proxy is a network boundary):
   independent review pending.
+- L19 (2026-11-26): CI run 45899213549 (SwiftShader): "demo time of
+  maximum depth agrees between CPU and GPU" passed — 126 cells with max
+  h ≥ 0.01 m, max |Δ time of max| 11.9 s (tolerance 60 s, L16); the GPU
+  envelope comparison kept max h |Δ| 1.4e-8 m. The only failure was the
+  viewer e2e: `getByRole('button', { name: 'Calado máximo' })` also matched
+  "Tiempo del calado máximo"; fixed with `exact: true`.
+- L20 (2026-11-26): slice 11 part B done. A lone scenario JSON with
+  `terrain.dem.uri` "glo30:…" loads through `readGlo30` when
+  `VITE_DEM_PROXY_URL` is set (progress "Descargando GLO-30: n/m teselas",
+  existing cancel); without it the viewer shows "Para cargar GLO-30
+  configurá VITE_DEM_PROXY_URL.". Terrain provenance adds the modified-data
+  notice and, when present, the tiles treated as sea (0 m).
+  `scenarios/neuquen-glo30-browser.json` ("glo30:auto") for manual use;
+  README explains the proxy and the variable. e2e "loads a GLO-30 scenario
+  through the proxy" stubs `http://dem-proxy.test` with the synthetic demo
+  raster (Range → 206) and other tiles → 404. Evidence:
+  `tests/results-load.test.ts` RED then GREEN; unit suite 218, lint,
+  typecheck green; e2e on CI.

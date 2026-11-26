@@ -18,7 +18,9 @@ export function fileLoader(files: Iterable<File>): Loader {
 }
 
 /** Load exactly one scenario JSON and its referenced local files. */
-export async function loadScenarioFiles(files: File[]): Promise<BuiltScenario> {
+export async function loadScenarioFiles(
+  files: File[], options: Parameters<typeof buildScenario>[2] = {},
+): Promise<BuiltScenario> {
   const scenarios = files.filter((file) => file.name.endsWith(".json"));
   if (scenarios.length !== 1)
     throw new Error(`expected one scenario JSON file, got ${scenarios.length}`);
@@ -29,5 +31,5 @@ export async function loadScenarioFiles(files: File[]): Promise<BuiltScenario> {
     if (error instanceof SyntaxError) throw new Error(`scenario JSON: ${error.message}`);
     throw error;
   }
-  return buildScenario(json, fileLoader(files.filter((file) => file !== scenarios[0])));
+  return buildScenario(json, fileLoader(files.filter((file) => file !== scenarios[0])), options);
 }

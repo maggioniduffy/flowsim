@@ -147,6 +147,8 @@ Programmatic use: `simulate(built, { backend, snapshotIntervalS })` in
 `src/results/simulate.ts` returns the frames and the envelope, and
 `pointSeries` / `crossSection` in `src/results/sample.ts` sample them.
 
+To load GLO-30 in the browser, deploy the [DEM proxy](worker/dem-proxy/README.md), set `VITE_DEM_PROXY_URL` to its base URL when starting or building the viewer, and select `scenarios/neuquen-glo30-browser.json` in the viewer. The proxy deployment is manual.
+
 ## Deploy (proposal)
 
 Static assets on Cloudflare Workers, as in clima-ideas:
