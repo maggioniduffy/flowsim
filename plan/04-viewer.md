@@ -230,7 +230,7 @@ including the two left out by decision.
 | 9 | Viewer chunk and advisory | P4 | Codex | done | see L15 |
 | 10 | Time of max | P3 | Codex | done | see L17, L19 |
 | 11 | GLO-30 in the browser | P1 | DeepSeek research, Codex | done, proxy review pending | see L18–L20 |
-| 12 | Depth from the GPU buffer | P2 | DeepSeek spike, Codex, DeepSeek review | done locally, CI and review pending | see L22 |
+| 12 | Depth from the GPU buffer | P2 | DeepSeek spike, Codex, Opus | done; drawing unverified on hardware | see L22, L25–L27 |
 | 13 | CPU/GPU drift | P6 | DeepSeek (diagnosis), Codex (CI diagnostic), Opus decides | en curso | see L21 |
 
 ### Log
@@ -406,3 +406,12 @@ including the two left out by decision.
   the same way, so WebGPU canvas presentation is broken on this
   Chrome/Linux/NVIDIA setup independently of flowsim; GPU compute works
   (the demo ran on GPU) and the viewer falls back to the bitmap.
+- L27 (2026-11-27, user decision): keep the GPU overlay as is — always
+  tried on GPU runs, bitmap fallback when the device is lost ("no quiero
+  descartar del todo la gpu solo porque no funcione en mi maquina"). The
+  e2e now accepts either outcome: overlay pixels when it draws, or a
+  logged device loss plus the `result` bitmap layer and no WebGPU/WGSL
+  validation error. CI run 46032714480 green (18 e2e; SwiftShader takes
+  the fallback). Overlay drawing stays **sin verificar en hardware**: no
+  machine with working WebGPU canvas presentation was available (likely
+  Windows or macOS, where WebGPU is on by default).
