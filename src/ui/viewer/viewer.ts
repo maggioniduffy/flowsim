@@ -33,6 +33,7 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
   let frame = 0, dry = 0;
   let disposed = false;
   let download: { done: number; total: number } | undefined;
+  let chosenFiles: string[] = [];
   let missingProxy = false;
   let quantity: Quantity = 'depth';
   let tool: 'pan' | 'point' | 'section' = 'pan';
@@ -414,6 +415,7 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
     input.onchange = () => {
       if (!input.files?.length) return;
       const files = Array.from(input.files);
+      chosenFiles = files.map(f => f.name);
       loadScenario(controller => loadScenarioFiles(files, {
         demProvider: import.meta.env.VITE_DEM_PROXY_URL ? async (_spec, bbox) => {
           download = { done: 0, total: glo30Tiles(bbox).length }; render();
@@ -423,7 +425,14 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
         } : undefined,
       }), false);
     };
-    label.append(input);
+    const picker = element('span', t.chooseFiles, 'pill');
+    picker.setAttribute('aria-hidden', 'true');
+    const chosen = element('span', chosenFiles.length === 0 ? t.noFiles
+      : chosenFiles.length === 1 ? chosenFiles[0] : `${chosenFiles.length} ${t.filesChosen}`, 'viewer-file-name');
+    chosen.title = chosenFiles.join(', ');
+    const row = element('span', undefined, 'viewer-file-row');
+    row.append(picker, chosen);
+    label.append(input, row);
     const actions = element('div', undefined, 'rail-row');
     actions.append(demoButton, label);
     scenario.append(actions);
