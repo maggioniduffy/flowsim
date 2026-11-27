@@ -122,7 +122,10 @@ export function createMap(map: HTMLDivElement, legend: HTMLElement, caption: HTM
               if (viewport) selected.draw(gpuFrame, bounds, p => viewport.project(p), grid.nx, grid.ny, max, dry, stops);
             };
             map.dataset.depthRenderer = 'gpu';
-          } catch {
+          } catch (error) {
+            // Fall back to the bitmap, but leave the reason visible for diagnosis.
+            console.warn('GPU depth overlay unavailable; using bitmap:', error);
+            map.dataset.depthOverlayError = error instanceof Error ? error.message : String(error);
             overlay?.destroy(); overlay = undefined;
             lostDevice = result.gpuDepth.device;
           }

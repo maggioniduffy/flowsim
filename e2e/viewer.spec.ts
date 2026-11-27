@@ -132,6 +132,8 @@ test('GPU depth overlay renders the demo', async ({ page }) => {
   await page.getByRole('button', { name: 'Ejecutar demo' }).click();
   await expect(page.getByRole('status')).toContainText('Ejecución completada', { timeout: 180000 });
   const map = page.locator('[data-deck-layers]');
+  const overlayError = await map.getAttribute('data-depth-overlay-error');
+  expect(overlayError, 'overlay construction error').toBeNull();
   await expect(map).toHaveAttribute('data-depth-renderer', 'gpu');
   const overlay = map.locator('canvas.gpu-depth-overlay');
   await expect(overlay).toHaveCount(1);
