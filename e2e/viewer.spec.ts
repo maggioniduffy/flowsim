@@ -26,6 +26,8 @@ test('viewer runs the demo and translates its provenance', async ({ page }) => {
   await expect(map).toHaveAttribute('data-quantity', 'timeOfMax');
   await expect(page.locator('.map-legend')).toContainText('min');
   await expect(page.locator('.map-legend')).toContainText('sólo celdas con calado máximo ≥ 1 cm');
+  await expect(page.locator('.map-legend .provenance-summary')).toContainText('caso sintético');
+  await expect(page.locator('.map-legend details > summary')).toHaveText('Fuentes y período');
   await range.fill('2');
   const beforeKey = Number(await map.getAttribute('data-frame-time'));
   await range.focus();
@@ -49,7 +51,8 @@ test('viewer runs the demo and translates its provenance', async ({ page }) => {
   const section = page.getByRole('img', { name: /Sección transversal/ });
   await expect(section).toBeVisible();
   await expect(section).toHaveAttribute('aria-label', /Lecho.*Superficie del agua.*Superficie máxima/);
-  const sectionCaption = section.locator('..').locator('p');
+  await expect(page.getByRole('img', { name: /Calado a lo largo de la sección/ })).toBeVisible();
+  const sectionCaption = section.locator('..').locator('.section-caption');
   const oldCaption = await sectionCaption.textContent();
   await range.focus();
   await range.fill('3');
