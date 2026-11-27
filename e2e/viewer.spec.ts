@@ -125,13 +125,18 @@ test('loads a GLO-30 scenario through the proxy', async ({ page }) => {
 test('GPU depth overlay renders the demo', async ({ page }) => {
   test.setTimeout(300_000);
   const errors: string[] = [];
-  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+  const logs: string[] = [];
+  page.on('console', message => { logs.push(`${message.type()}: ${message.text()}`); if (message.type() === 'error') errors.push(message.text()); });
   await page.goto('/viewer');
   const available = await page.evaluate(async () => !!navigator.gpu && !!(await navigator.gpu.requestAdapter()));
   if (!available) test.skip(true, 'WebGPU acquisition unavailable');
   await page.getByRole('button', { name: 'Ejecutar demo' }).click();
   await expect(page.getByRole('status')).toContainText('Ejecución completada', { timeout: 180000 });
   const map = page.locator('[data-deck-layers]');
+  console.log(`Overlay diagnostics: ${JSON.stringify({
+    backend: await page.getByTestId('provenance').evaluate(() => document.querySelector('.viewer-panel')?.textContent?.match(/CPU \(WebGPU no disponible\)|GPU/)?.[0] ?? 'unknown'),
+    renderer: await map.getAttribute('data-depth-renderer'), quantity: await map.getAttribute('data-quantity'),
+    errors, logs })}`);
   const overlayError = await map.getAttribute('data-depth-overlay-error');
   expect(overlayError, 'overlay construction error').toBeNull();
   await expect(map).toHaveAttribute('data-depth-renderer', 'gpu');
