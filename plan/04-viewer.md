@@ -424,3 +424,14 @@ including the two left out by decision.
   open-run loss comes from the outflow boundary (instrument it next);
   GPU residual ≠ 0 → non-conservation inside the kernels. No solver
   change; the result comes from the `scenario-glo30.yml` run on CI.
+- L29 (2026-11-27, CI run 46033642088): closed basin conserves on both
+  backends — CPU |residual/rain| ≤ 3e-15, GPU ≤ 8e-8 with changing sign
+  (f32 summation), so the kernel interior is not losing water. Open run:
+  GPU − CPU volume is −0.025 m³ at storm end (1800 s) and −2.10 m³ at
+  3,600 s, i.e. the GPU drains 2.07 m³ more of the 2,202 m³ the CPU
+  drains in the recession (+0.094 %). The CPU ensemble shows outflow is
+  state-sensitive (ε = 1e-7 adds 0.386 m³, 0.113 m³ remain at 3,600 s).
+  Next: an outflow probe restarting both backends from the same CPU state
+  at storm end, no rain, open vs closed, 1/10/100 shared steps — separates
+  a boundary-flux defect from trajectory sensitivity without solver
+  changes.

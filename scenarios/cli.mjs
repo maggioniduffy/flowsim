@@ -72,6 +72,13 @@ function summary(report) {
     }
     if (report.sensitivity.closed.skipped)
       lines.push("", `Closed GPU skipped: ${report.sensitivity.closed.skipped}`);
+    lines.push("", "## Outflow probe (restart at storm end, no rain)", "",
+      "| Steps | Time (s) | CPU outflow (m³) | GPU outflow (m³) | GPU − CPU (m³) | Relative difference | GPU closed residual (m³) |",
+      "| ---: | ---: | ---: | ---: | ---: | ---: | ---: |");
+    for (const row of report.sensitivity.outflowProbe.outputs)
+      lines.push(`| ${row.steps} | ${row.time} | ${row.cpuOutflow} | ${row.gpuOutflow ?? "—"} | ${row.outflowDifference ?? "—"} | ${row.relativeDifference ?? "—"} | ${row.gpuClosedResidual ?? "—"} |`);
+    if (report.sensitivity.outflowProbe.skipped)
+      lines.push("", `Outflow probe skipped: ${report.sensitivity.outflowProbe.skipped}`);
     lines.push("", "## Sensitivity volumes", "",
       "Δvolume is relative to CPU; relative Δvolume is divided by cumulative rain (— when zero).", "",
       "| Time (s) | CPU volume (m³) | Rain volume (m³) | Run | Volume (m³) | Δvolume (m³) | Δvolume / rain | Added at restart (m³) |",
@@ -185,7 +192,8 @@ async function main() {
   try {
     const { buildScenario } =
       await server.ssrLoadModule("/src/scenario/build.ts");
-    const { runCpu, compare, sensitivityEnsemble, volumeComparisons, closedBasinReport } =
+    const { runCpu, compare, sensitivityEnsemble, volumeComparisons, closedBasinReport,
+      outflowProbeInput, outflowProbeReport, runOutflowProbeCpu } =
       await server.ssrLoadModule("/scenarios/run.ts");
     const dem = await server.ssrLoadModule("/src/terrain/dem.ts");
     const built = await buildScenario(json, load, { maxDemCells: maxCells });
@@ -208,8 +216,8 @@ async function main() {
     }
     let sensitivity;
     if (opts.sensitivity) {
-      const ensemble = sensitivityEnsemble(built, cpu.states,
-        built.scenario.storm.durationS);
+      const stormEnd = built.scenario.storm.durationS;
+      const ensemble = sensitivityEnsemble(built, cpu.states, stormEnd);
       const gpuStates = backends.gpu?.skipped ? null : resultStates;
       const lastCpu = cpu.states.at(-1);
       const lastGpu = gpuStates?.at(-1);
@@ -228,7 +236,24 @@ async function main() {
       const closed = { ...closedBasinReport(closedCpu.snapshots,
         closedGpu.snapshots ?? null),
         ...(closedGpu.skipped ? { skipped: closedGpu.skipped } : {}) };
-      sensitivity = { gpuVolumes, ensemble, worstCells, closed };
+      const restart = cpu.states.find((state) => state.time >= stormEnd);
+      let outflowProbe = { outputs: [], skipped: "No CPU output at or after storm end" };
+      if (restart) {
+        const openInput = outflowProbeInput(built, restart, false);
+        const probeClosedInput = outflowProbeInput(built, restart, true);
+        const openCpu = runOutflowProbeCpu(openInput);
+        const probeClosedCpu = runOutflowProbeCpu(probeClosedInput, openCpu.dts);
+        let openGpu, probeClosedGpu;
+        try {
+          openGpu = await gpuRun(server, openInput, openCpu, opts);
+          probeClosedGpu = await gpuRun(server, probeClosedInput, openCpu, opts);
+        } catch (error) { openGpu = { skipped: String(error) }; }
+        const skipped = openGpu?.skipped ?? probeClosedGpu?.skipped;
+        outflowProbe = { outputs: outflowProbeReport(openCpu.snapshots,
+          probeClosedCpu.snapshots, openGpu?.snapshots ?? null,
+          probeClosedGpu?.snapshots ?? null), ...(skipped ? { skipped } : {}) };
+      }
+      sensitivity = { gpuVolumes, ensemble, worstCells, closed, outflowProbe };
     }
     const snapshots = Object.values(backends).flatMap((b) => b.snapshots ?? []);
     const comparisons = backends.gpu?.comparisons;

@@ -137,6 +137,55 @@ export function closedBasinReport(cpu: RunSnapshot[], gpu: RunSnapshot[] | null)
     ({ ...s, deltaVolume: comparisons[i].deltaVolume })) : null };
 }
 
+/** Build a rain-free restart while preserving the original terrain. */
+export function outflowProbeInput(input: Input, restart: OutputState, closed: boolean): Input {
+  return { ...input, state: { z: input.state.z, h: restart.h.slice(),
+    hu: restart.hu.slice(), hv: restart.hv.slice() }, options: { ...input.options,
+    rain: input.options.rain && { ...input.options.rain,
+      series: input.options.rain.series.map((p) => ({ ...p, value: 0 })) },
+    boundaries: closed ? {} : input.options.boundaries } };
+}
+
+/** Generate or replay the open CPU steps, sampling after 0, 1, 10 and 100 steps. */
+export function runOutflowProbeCpu(input: Input, replay?: number[]) {
+  const initial = { z: input.state.z.slice(), h: input.state.h.slice(),
+    hu: input.state.hu.slice(), hv: input.state.hv.slice() };
+  const solver = new ReferenceSolver(input.grid, initial, input.options);
+  const options = normalizeOptions(input.grid, initial, input.options);
+  const snapshots: RunSnapshot[] = [], dts: number[] = [];
+  for (let step = 0; step <= 100; step++) {
+    if ([0, 1, 10, 100].includes(step))
+      snapshots.push(snapshot(input, solver.state(), solver.time));
+    if (step === 100) break;
+    const dt = replay ? replay[step] : clipToForcing(options, solver.time, solver.stableDt(Infinity));
+    if (!(dt > 0) || !Number.isFinite(dt) || solver.time + dt === solver.time)
+      throw new Error("Time step did not advance");
+    solver.step(dt);
+    dts.push(dt);
+  }
+  return { snapshots, dts };
+}
+
+/** Compare open and closed storage on the shared probe timeline. */
+export function outflowProbeReport(cpuOpen: RunSnapshot[], cpuClosed: RunSnapshot[],
+  gpuOpen: RunSnapshot[] | null, gpuClosed: RunSnapshot[] | null) {
+  const steps = [0, 1, 10, 100];
+  for (const snapshots of [cpuClosed, gpuOpen, gpuClosed]) {
+    if (snapshots && (snapshots.length !== cpuOpen.length ||
+      snapshots.some((s, i) => s.time !== cpuOpen[i].time)))
+      throw new Error("Snapshot timeline mismatch");
+  }
+  return cpuOpen.map((open, i) => {
+    const cpuOutflow = cpuClosed[i].volume - open.volume;
+    const gpuOutflow = gpuOpen && gpuClosed ? gpuClosed[i].volume - gpuOpen[i].volume : null;
+    const outflowDifference = gpuOutflow === null ? null : gpuOutflow - cpuOutflow;
+    return { steps: steps[i], time: open.time, cpuOutflow, gpuOutflow,
+      outflowDifference, relativeDifference: outflowDifference === null || cpuOutflow === 0 ?
+        null : outflowDifference / cpuOutflow,
+      gpuClosedResidual: gpuClosed ? gpuClosed[i].volume - gpuClosed[0].volume : null };
+  });
+}
+
 /** Restart at the first output at or after storm end and perturb wet depths. */
 export function sensitivityEnsemble(input: Input, baseline: OutputState[],
   stormEnd: number, epsilons = [1e-7, 1e-6, 1e-5]) {

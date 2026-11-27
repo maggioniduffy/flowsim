@@ -32,6 +32,13 @@ when cumulative rain is zero. With walls and initially dry conditions, any
 residual indicates non-conservation inside the scheme; comparing this result
 with the open run separates outflow-boundary effects.
 
+The outflow probe restarts the CPU and GPU from the same CPU state at the
+first output at or after storm end, disables rain, and compares open and
+closed runs using identical CPU time steps. A relative outflow difference near
+f32 noise (about 1e-6 or below) suggests no boundary defect; a much larger
+difference suggests the GPU outflow boundary differs from the CPU for identical
+starting states. The closed GPU residual helps identify conservation drift.
+
 The sensitivity diagnostic makes no tolerance decision. The existing general
 report checks, including GPU agreement, remain separate. Outflow is not
 accounted for, so volume differences mix storage and outflow and are not a
