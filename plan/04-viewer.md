@@ -395,3 +395,14 @@ including the two left out by decision.
   SwiftShader. The parity e2e (GPU depth frame = CPU frame of the same run)
   passes. The user's Chrome on Linux exposes no WebGPU adapter by default;
   the user is enabling the flags so the overlay can be checked on hardware.
+- L26 (2026-11-27): hardware check in the user's Chrome 157 (Linux,
+  NVIDIA Pascal, WebGPU and Vulkan flags on). Found a real defect: the
+  overlay shader declared `var<storage, read> active`, and `active` is a
+  reserved WGSL keyword, so the module failed to compile ("'active' is a
+  reserved keyword") and the pipeline was invalid; renamed to `activeMask`.
+  After the fix the device is still lost on this machine
+  ("vkAllocateMemory failed with VK_ERROR_OUT_OF_DEVICE_MEMORY"), and a
+  minimal 64 × 64 WebGPU canvas that only clears to red loses the device
+  the same way, so WebGPU canvas presentation is broken on this
+  Chrome/Linux/NVIDIA setup independently of flowsim; GPU compute works
+  (the demo ran on GPU) and the viewer falls back to the bitmap.
