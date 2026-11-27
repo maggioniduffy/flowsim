@@ -7,18 +7,19 @@ import type { BuiltScenario } from "../scenario/build";
 export interface Frame { h: Float32Array; hu: Float32Array; hv: Float32Array }
 export interface RunResult {
   backend: "cpu" | "gpu"; times: number[]; frames: Frame[];
+  gpuDepth?: { device: GPUDevice; frames: GPUBuffer[] };
   envelope: { maxH: Float32Array; maxSpeed: Float32Array; maxUnitQ: Float32Array; tMaxH: Float32Array };
   steps: number; snapshotIntervalS: number; intervalGrown: boolean;
 }
 export interface SimulateOptions {
   backend: "cpu" | "gpu"; device?: GPUDevice; until?: number; snapshotIntervalS: number;
-  maxFrameBytes?: number; onProgress?: (time: number, until: number) => void; signal?: AbortSignal;
+  keepGpuDepth?: boolean; maxFrameBytes?: number; onProgress?: (time: number, until: number) => void; signal?: AbortSignal;
 }
 export async function simulate(built: BuiltScenario, opts: SimulateOptions): Promise<RunResult> {
   const until = opts.until ?? built.outputTimes[built.outputTimes.length - 1];
   const interval = opts.snapshotIntervalS, budget = opts.maxFrameBytes ?? 256 * 1024 * 1024;
   if (!Number.isFinite(until) || until < 0 || !Number.isFinite(interval) || interval <= 0 || !Number.isFinite(budget) || budget < 0) throw new RangeError("Invalid simulation duration, interval or frame budget");
-  const capacity = Math.floor(budget / (built.grid.nx * built.grid.ny * 12));
+  const capacity = Math.floor(budget / (built.grid.nx * built.grid.ny * (opts.backend === "gpu" && opts.keepGpuDepth ? 16 : 12)));
   if (capacity < (until === 0 ? 1 : 2)) throw new RangeError("Frame budget cannot hold endpoints");
   // ceil(until / interval) + 1 frames, with the final endpoint included once.
   const multiplier = until === 0 ? 1 : Math.max(1, Math.ceil((until / (capacity - 1)) / interval));
@@ -51,13 +52,24 @@ export async function simulate(built: BuiltScenario, opts: SimulateOptions): Pro
   if (opts.backend === "gpu" && !opts.device) throw new Error("GPU device required");
   const solver = opts.backend === "cpu" ? new ReferenceSolver(built.grid, state, built.options) : await GpuSolver.create(opts.device!, built.grid, state, built.options);
   const frames: Frame[] = [];
+  const gpuFrames: GPUBuffer[] = [];
+  let completed = false;
   let current = state, time = 0, steps = 0, lastYield = performance.now();
-  const save = () => frames.push({ h: Float32Array.from(current.h), hu: Float32Array.from(current.hu), hv: Float32Array.from(current.hv) });
+  const save = async () => {
+    if (solver instanceof GpuSolver && opts.keepGpuDepth) {
+      const buffer = opts.device!.createBuffer({ size: built.grid.nx * built.grid.ny * 4,
+        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
+      gpuFrames.push(buffer);
+      await solver.copyDepthTo(buffer);
+      // Initial CPU values must match the solver's f32 representation as well.
+    }
+    frames.push({ h: Float32Array.from(current.h), hu: Float32Array.from(current.hu), hv: Float32Array.from(current.hv) });
+  };
   try {
     checkAbort();
     if (solver instanceof GpuSolver) await solver.enableEnvelope();
     else cpuEnvelope?.update(current, 0);
-    save(); opts.onProgress?.(0, until);
+    await save(); opts.onProgress?.(0, until);
     for (const target of times.slice(1)) {
       while (time < target) {
         checkAbort();
@@ -69,11 +81,16 @@ export async function simulate(built: BuiltScenario, opts: SimulateOptions): Pro
         if (performance.now() - lastYield >= 50) { await new Promise((r) => setTimeout(r, 0)); lastYield = performance.now(); }
       }
       if (solver instanceof GpuSolver) current = await solver.readState();
-      save();
+      await save();
     }
     checkAbort();
     const envelope = solver instanceof GpuSolver ? await solver.readEnvelope() : cpuEnvelope?.envelope;
     if (!envelope) throw new Error("CPU envelope unavailable");
-    return { backend: opts.backend, times, frames, envelope, steps, snapshotIntervalS: effective, intervalGrown: multiplier > 1 };
-  } finally { if (solver instanceof GpuSolver) solver.destroy(); }
+    completed = true;
+    return { backend: opts.backend, times, frames, envelope, steps, snapshotIntervalS: effective, intervalGrown: multiplier > 1,
+      ...(gpuFrames.length ? { gpuDepth: { device: opts.device!, frames: gpuFrames } } : {}) };
+  } finally {
+    if (!completed) for (const buffer of gpuFrames) buffer.destroy();
+    if (solver instanceof GpuSolver) solver.destroy();
+  }
 }

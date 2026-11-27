@@ -1,0 +1,78 @@
+{
+  "version": 0,
+  "name": "Neuquén GLO-30 test polygon",
+  "terrain": {
+    "dem": {
+      "uri": "glo30:auto",
+      "source": {
+        "name": "Copernicus DEM GLO-30",
+        "attribution": "© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved",
+        "period": "TanDEM-X acquisition 2011-2015 (gap-filled tiles may be older)",
+        "url": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_S39_00_W069_00_DEM/Copernicus_DSM_COG_10_S39_00_W069_00_DEM.tif",
+        "verticalDatum": "EGM2008 (EPSG:3855)",
+        "verified": true
+      }
+    },
+    "catchment": {
+      "type": "Polygon",
+      "coordinates": [
+        [
+          [
+            -68.14,
+            -38.92
+          ],
+          [
+            -68.12,
+            -38.92
+          ],
+          [
+            -68.12,
+            -38.9
+          ],
+          [
+            -68.14,
+            -38.9
+          ],
+          [
+            -68.14,
+            -38.92
+          ]
+        ]
+      ]
+    },
+    "catchmentSource": "polígono de prueba, no es una cuenca delineada",
+    "cellSize": 30,
+    "wallHeight": 100
+  },
+  "manning": {
+    "kind": "constant",
+    "n": 0.035,
+    "source": ""
+  },
+  "storm": {
+    "version": 0,
+    "source": "caso sintético",
+    "period": "",
+    "durationS": 1800,
+    "series": [
+      {
+        "t_s": 0,
+        "intensity_mm_h": 30
+      }
+    ],
+    "verified": false
+  },
+  "solver": {
+    "order": 2,
+    "cfl": 0.45
+  },
+  "output": {
+    "times_s": [
+      0,
+      600,
+      1200,
+      1800,
+      3600
+    ]
+  }
+}

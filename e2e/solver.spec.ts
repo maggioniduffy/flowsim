@@ -1,5 +1,19 @@
 import { expect, test } from "@playwright/test";
 
+test("demo time of maximum depth agrees between CPU and GPU", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const path = "/e2e/solver-browser.ts";
+    const helper = await import(/* @vite-ignore */ path);
+    return helper.runDemoTimeOfMaxComparison();
+  });
+  if (result.skipReason) test.skip(true, `WebGPU acquisition unavailable: ${result.skipReason}`);
+  console.log(`Demo time of maximum: ${JSON.stringify(result)}`);
+  expect(result.count).toBeGreaterThan(0);
+  expect(result.maxDelta).toBeLessThanOrEqual(60);
+});
+
 test("second-order GPU lake remains at rest", async ({ page }) => {
   test.setTimeout(120_000);
   await page.goto("/");
@@ -125,4 +139,16 @@ test("GPU envelope agrees with the CPU solver", async ({ page }) => {
   expect(result.maxUnitQ).toBeLessThanOrEqual(1e-4);
   expect(Number.isFinite(result.maxSpeed)).toBe(true);
   expect(result.maxSpeed).toBeLessThanOrEqual(1e-3);
+});
+
+test("GPU depth frame matches the CPU copy from the same run", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const path = "/e2e/solver-browser.ts";
+    const helper = await import(/* @vite-ignore */ path);
+    return helper.runDepthFrameComparison();
+  });
+  if (result.skipReason) test.skip(true, `WebGPU acquisition unavailable: ${result.skipReason}`);
+  expect(result.maxDelta).toBeLessThanOrEqual(1e-6);
 });

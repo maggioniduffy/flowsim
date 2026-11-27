@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { parseScenario } from "../src/scenario/schema";
 
@@ -41,6 +42,53 @@ function input() {
     output: { times_s: [0, 10] },
   };
 }
+
+it("accepts optional catchment and Manning periods and defaults omissions", () => {
+  const data = input();
+  const omitted = parseScenario(data);
+  expect(omitted.terrain.catchmentPeriod).toBe("");
+  expect(omitted.manning.period).toBe("");
+  const parsed = parseScenario({ ...data,
+    terrain: { ...data.terrain, catchmentPeriod: "2020" },
+    manning: { ...data.manning, period: "2021" },
+  });
+  expect(parsed.terrain.catchmentPeriod).toBe("2020");
+  expect(parsed.manning.period).toBe("2021");
+});
+
+it("rejects non-string periods with their paths", () => {
+  const data = input();
+  expect(() => parseScenario({ ...data, terrain: { ...data.terrain,
+    catchmentPeriod: 1 } })).toThrow("terrain.catchmentPeriod must be a string");
+  for (const manning of [data.manning, { kind: "classes", raster: {
+    uri: "classes", source: "test" }, table: {} }]) {
+    expect(() => parseScenario({ ...data, manning: { ...manning, period: 1 } }))
+      .toThrow("manning.period must be a string");
+  }
+});
+
+it("parses the existing Neuquen scenario without changes", () => {
+  const data: unknown = JSON.parse(readFileSync("scenarios/neuquen-glo30-test.json", "utf8"));
+  const parsed = parseScenario(data);
+  expect(parsed.terrain.catchmentPeriod).toBe("");
+  expect(parsed.manning.period).toBe("");
+});
+
+it("propagates constant periods to provenance", async () => {
+  const data = input();
+  const raster = writeArrayBuffer(new Float32Array(400).fill(10), {
+    width: 20, height: 20, GeographicTypeGeoKey: 4326,
+    ModelPixelScale: [0.01, 0.01, 0],
+    ModelTiepoint: [0, 0, 0, -68.2, -38.9, 0], GTRasterTypeGeoKey: 1,
+  });
+  const built = await buildScenario({ ...data,
+    terrain: { ...data.terrain, catchmentPeriod: "2020" },
+    manning: { ...data.manning, period: "2021" },
+  }, async () => raster);
+  expect(built.provenance.find((p) => p.input === "catchment")?.period).toBe("2020");
+  expect(built.provenance.filter((p) => p.input === "manning").map((p) => p.period))
+    .toEqual(["2021"]);
+});
 
 it("builds a synthetic raster scenario and preserves closed mass", async () => {
   const raster = writeArrayBuffer(new Float32Array(400).fill(10), {
@@ -119,7 +167,7 @@ it("builds class-based roughness from an injected raster", async () => {
     });
   const data = { ...input(), manning: { kind: "classes", raster: {
     uri: "classes", source: "test raster",
-  }, table: { "1": { n: 0.05, source: "test class" } } } };
+  }, period: "2022", table: { "1": { n: 0.05, source: "test class" } } } };
   const files = new Map([["dem", raster(10)], ["classes", raster(1)]]);
   const built = await buildScenario(data, async (uri) => {
     const file = files.get(uri);
@@ -128,6 +176,8 @@ it("builds class-based roughness from an injected raster", async () => {
   });
   expect(built.manning.field[built.outlet.index]).toBe(0.05);
   expect(built.provenance.find((p) => p.input === "manning")?.label).toBe("1");
+  expect(built.provenance.filter((p) => p.input === "manning").map((p) => p.period))
+    .toEqual(["2022"]);
 });
 
 

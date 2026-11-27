@@ -121,6 +121,8 @@ in m/s, and forcing timestamps in seconds since the start of the run.
 
 ## Viewer
 
+When WebGPU is available, saved depth frames stay on the GPU and a transparent WebGPU canvas draws them over the map. Other quantities and CPU runs use the bitmap renderer; the viewer also falls back to it if the GPU device is lost or the overlay shader fails validation. Catchment, outlet, points and cross-section are drawn above the GPU overlay on a 2D canvas. CPU frame copies remain available for charts and sections, and GPU depth frames count toward the frame memory budget.
+
 `npm run dev` and open `/viewer` (Spanish by default, `?lang=en` for
 English). "Ejecutar demo" builds a synthetic valley in the browser (caso
 sintético: generated terrain placed near Neuquén, Manning n sin verificar)
@@ -137,6 +139,8 @@ surface along a line. Every panel shows the inputs' sources and periods,
 and the notice "Modelo verificado con casos de referencia; sin verificar
 para sitios reales" is always visible.
 
+Time of maximum depth is shown only for cells whose maximum depth is at least 1 cm.
+
 The background is a hillshade of the scenario DEM. A CARTO basemap is
 added only when the build variable `VITE_CARTO_KEY` holds a CARTO
 basemaps key, as in the host app; its attribution is then always shown.
@@ -144,6 +148,8 @@ basemaps key, as in the host app; its attribution is then always shown.
 Programmatic use: `simulate(built, { backend, snapshotIntervalS })` in
 `src/results/simulate.ts` returns the frames and the envelope, and
 `pointSeries` / `crossSection` in `src/results/sample.ts` sample them.
+
+To load GLO-30 in the browser, deploy the [DEM proxy](worker/dem-proxy/README.md), set `VITE_DEM_PROXY_URL` to its base URL when starting or building the viewer, and select `scenarios/neuquen-glo30-browser.json` in the viewer. The proxy deployment is manual.
 
 ## Deploy (proposal)
 

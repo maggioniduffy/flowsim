@@ -4,6 +4,47 @@ import { GpuSolver } from "../src/gpu/solver";
 import { initGpu } from "../src/gpu/device";
 import type { SolverOptions } from "../src/core/scenario";
 import { basinCase } from "../verification/basins";
+import { buildDemo } from "../src/demo/demo-scenario";
+import { simulate } from "../src/results/simulate";
+import { TIME_OF_MAX_MIN_DEPTH } from "../src/ui/viewer/quantities";
+
+/** Replay the CPU's step limits on the GPU so both simulations take identical steps. */
+export async function runDemoTimeOfMaxComparison() {
+  const acquired = await initGpu();
+  if (!acquired.ok) return { skipReason: `${acquired.reason}: ${String(acquired.detail)}`, count: 0, maxDelta: 0 };
+  const cpuStableDt = ReferenceSolver.prototype.stableDt;
+  const gpuStableDt = GpuSolver.prototype.stableDt;
+  const limits: number[] = [];
+  let step = 0;
+  try {
+    const built = await buildDemo();
+    ReferenceSolver.prototype.stableDt = function (maxDt) {
+      const dt = cpuStableDt.call(this, maxDt);
+      limits.push(dt);
+      return dt;
+    };
+    const cpu = await simulate(built, { backend: 'cpu', snapshotIntervalS: 60 });
+    GpuSolver.prototype.stableDt = async function () {
+      if (step >= limits.length) throw new Error('GPU requested more steps than CPU');
+      return limits[step++];
+    };
+    const gpu = await simulate(built, { backend: 'gpu', device: acquired.device, snapshotIntervalS: 60 });
+    if (step !== limits.length) throw new Error('GPU did not replay every CPU step');
+    let count = 0, maxDelta = 0;
+    const threshold = Math.fround(TIME_OF_MAX_MIN_DEPTH);
+    for (let i = 0; i < built.terrain.active.length; i++) {
+      if (built.terrain.active[i] && cpu.envelope.maxH[i] >= threshold && gpu.envelope.maxH[i] >= threshold) {
+        count++;
+        maxDelta = Math.max(maxDelta, Math.abs(cpu.envelope.tMaxH[i] - gpu.envelope.tMaxH[i]));
+      }
+    }
+    return { count, maxDelta, skipReason: undefined };
+  } finally {
+    ReferenceSolver.prototype.stableDt = cpuStableDt;
+    GpuSolver.prototype.stableDt = gpuStableDt;
+    acquired.device.destroy();
+  }
+}
 
 export async function runLakeRegression() {
   const acquired = await initGpu();
@@ -475,4 +516,28 @@ export async function runEnvelopeComparison() {
     }
     return { ...errors, skipReason: undefined };
   } finally { gpu.destroy(); acquired.device.destroy(); }
+}
+
+export async function runDepthFrameComparison() {
+  const acquired = await initGpu();
+  if (!acquired.ok) return { skipReason: acquired.reason, maxDelta: 0 };
+  let buffers: GPUBuffer[] = [];
+  try {
+    const built = await buildDemo();
+    const result = await simulate(built, { backend: 'gpu', device: acquired.device, snapshotIntervalS: 60, keepGpuDepth: true });
+    buffers = result.gpuDepth!.frames;
+    const index = buffers.length - 1, bytes = result.frames[index].h.byteLength;
+    const read = acquired.device.createBuffer({ size: bytes, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    try {
+      const encoder = acquired.device.createCommandEncoder();
+      encoder.copyBufferToBuffer(buffers[index], 0, read, 0, bytes);
+      acquired.device.queue.submit([encoder.finish()]);
+      await read.mapAsync(GPUMapMode.READ);
+      const depths = new Float32Array(read.getMappedRange());
+      let maxDelta = 0;
+      for (let i = 0; i < depths.length; i++) maxDelta = Math.max(maxDelta, Math.abs(depths[i] - result.frames[index].h[i]));
+      read.unmap();
+      return { skipReason: undefined, maxDelta };
+    } finally { read.destroy(); }
+  } finally { buffers.forEach(buffer => buffer.destroy()); acquired.device.destroy(); }
 }

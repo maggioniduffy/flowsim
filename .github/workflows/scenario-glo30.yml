@@ -3,7 +3,7 @@ name: Scenario GLO-30
 on:
   workflow_dispatch:
   push:
-    branches: ["fm/phase-3-**"]
+    branches: ["fm/phase-3-**", "fm/fase-4-**"]
     paths:
       - "scenarios/**"
       - "src/**"
@@ -31,7 +31,7 @@ jobs:
       - name: Run scenario
         run: >-
           npm run scenario -- --scenario scenarios/neuquen-glo30-test.json
-          --backend both --software-gpu --out "$RUNNER_TEMP/scenario-report.json"
+          --backend both --software-gpu --sensitivity --out "$RUNNER_TEMP/scenario-report.json"
           --summary "$RUNNER_TEMP/scenario-summary.md"
       - name: Append summary
         if: always()
