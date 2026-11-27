@@ -231,7 +231,7 @@ including the two left out by decision.
 | 10 | Time of max | P3 | Codex | done | see L17, L19 |
 | 11 | GLO-30 in the browser | P1 | DeepSeek research, Codex | done, proxy review pending | see L18–L20 |
 | 12 | Depth from the GPU buffer | P2 | DeepSeek spike, Codex, Opus | done; drawing unverified on hardware | see L22, L25–L27 |
-| 13 | CPU/GPU drift | P6 | DeepSeek (diagnosis), Codex (CI diagnostic), Opus decides | en curso | see L21 |
+| 13 | CPU/GPU drift | P6 | DeepSeek (diagnosis), Codex (CI diagnostic), Opus decides | done: no defect, long-run tolerance documented | see L21, L28–L30 |
 
 ### Log
 
@@ -435,3 +435,18 @@ including the two left out by decision.
   at storm end, no rain, open vs closed, 1/10/100 shared steps — separates
   a boundary-flux defect from trajectory sensitivity without solver
   changes.
+- L30 (2026-11-27, CI run 46034519503, decision): outflow probe
+  restarting both backends from the CPU state at storm end, no rain,
+  shared dts. Outflow GPU − CPU relative: −2.6e-6 after 1 step, −1.2e-6
+  after 10 steps (f32 noise, and the GPU drains slightly *less*), −4.1e-4
+  after 100 steps (trajectories separating). The GPU outflow boundary
+  computes the same flux as the CPU for identical states, so there is no
+  boundary or kernel defect; the 3,600 s drift is trajectory sensitivity
+  of an f32 run, inside the CPU perturbation envelope (GPU rel. L1 h
+  2.8e-4 lies between CPU ε = 1e-6 m, 7.7e-5, and ε = 1e-5 m, 6.8e-4).
+  No solver change. **Long-run tolerance (real terrain, ≥ 1 h after
+  storm end):** GPU agreement is judged against the CPU ε = 1e-5 m
+  ensemble of the same scenario (`--sensitivity`): GPU rel. L1 h and max
+  |Δh| must not exceed that ensemble's; volume |ΔV| / rain ≤ 1e-4. The
+  phase 1 tolerance (1e-4) stays for the verification cases. Evidence for
+  neuquen-glo30-test only; other sites **sin verificar** until run.
