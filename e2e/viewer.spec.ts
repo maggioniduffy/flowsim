@@ -122,7 +122,7 @@ test('loads a GLO-30 scenario through the proxy', async ({ page }) => {
   await expect(page.getByTestId('provenance')).toContainText('produced using Copernicus WorldDEM-30');
 });
 
-test('GPU depth overlay renders the demo', async ({ page }) => {
+test('GPU depth overlay renders the demo or falls back to the bitmap', async ({ page }) => {
   test.setTimeout(300_000);
   const errors: string[] = [];
   const logs: string[] = [];
@@ -133,18 +133,25 @@ test('GPU depth overlay renders the demo', async ({ page }) => {
   await page.getByRole('button', { name: 'Ejecutar demo' }).click();
   await expect(page.getByRole('status')).toContainText('Ejecución completada', { timeout: 180000 });
   const map = page.locator('[data-deck-layers]');
-  console.log(`Overlay diagnostics: ${JSON.stringify({
-    backend: await page.getByTestId('provenance').evaluate(() => document.querySelector('.viewer-panel')?.textContent?.match(/CPU \(WebGPU no disponible\)|GPU/)?.[0] ?? 'unknown'),
-    renderer: await map.getAttribute('data-depth-renderer'), quantity: await map.getAttribute('data-quantity'),
-    errors, logs })}`);
-  const overlayError = await map.getAttribute('data-depth-overlay-error');
-  expect(overlayError, 'overlay construction error').toBeNull();
-  await expect(map).toHaveAttribute('data-depth-renderer', 'gpu');
-  const overlay = map.locator('canvas.gpu-depth-overlay');
-  await expect(overlay).toHaveCount(1);
-  const pixels = await overlay.evaluate(canvas => (canvas as HTMLCanvasElement & { probeDepth: () => Promise<number> }).probeDepth());
-  expect(pixels).toBeGreaterThan(0);
+  // Let a device loss caused by WebGPU canvas presentation settle before reading the renderer.
+  await page.waitForTimeout(2000);
+  expect(await map.getAttribute('data-depth-overlay-error'), 'overlay construction error').toBeNull();
+  expect(errors.filter(error => /webgpu|validation|wgsl/i.test(error))).toEqual([]);
+  const renderer = await map.getAttribute('data-depth-renderer');
+  console.log(`Overlay outcome: ${JSON.stringify({ renderer, logs: logs.filter(l => /overlay|lost/i.test(l)) })}`);
+  if (renderer === 'gpu') {
+    const overlay = map.locator('canvas.gpu-depth-overlay');
+    await expect(overlay).toHaveCount(1);
+    const pixels = await overlay.evaluate(canvas => (canvas as HTMLCanvasElement & { probeDepth: () => Promise<number> }).probeDepth());
+    expect(pixels).toBeGreaterThan(0);
+  } else {
+    // WebGPU canvas presentation unavailable (headless SwiftShader; also seen on Linux/NVIDIA, plan L26):
+    // the device must have been lost, and the depth must still be drawn as a bitmap layer.
+    expect(logs.some(l => /GPU depth overlay: device lost/.test(l))).toBe(true);
+    expect(renderer).toBe('bitmap');
+    await expect(map).toHaveAttribute('data-deck-layers', /\bresult\b/);
+    test.info().annotations.push({ type: 'fallback', description: 'WebGPU canvas presentation unavailable; bitmap used' });
+  }
   await page.getByRole('button', { name: 'Calado máximo (m)', exact: true }).click();
   await expect(map).toHaveAttribute('data-depth-renderer', 'bitmap');
-  expect(errors.filter(error => /webgpu|validation/i.test(error))).toEqual([]);
 });

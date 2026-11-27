@@ -64,7 +64,6 @@ export function createMap(map: HTMLDivElement, legend: HTMLElement, caption: HTM
     section: [number, number][] = []) {
     redraw = () => render(built, result, frameIndex, quantity, dry, language, theme, false, points, section);
     if (overlayResult !== result) {
-      if (overlay) console.warn('GPU depth overlay: destroyed for a new result');
       overlay?.destroy(); overlay = undefined; overlayResult = result;
     }
     overlayDraw = () => {};
@@ -111,8 +110,6 @@ export function createMap(map: HTMLDivElement, legend: HTMLElement, caption: HTM
       if (result) {
         const max = quantityMaximum(quantity, result, terrain.active);
         const rampName = quantity === 'depth' || quantity === 'maxDepth' ? 'rain' : 'debris';
-        if (quantity === 'depth' && !(result.gpuDepth && result.gpuDepth.device !== lostDevice))
-          console.warn('GPU depth overlay: skipped', { gpuDepth: !!result.gpuDepth, lost: !!lostDevice });
         if (quantity === 'depth' && result.gpuDepth && result.gpuDepth.device !== lostDevice) {
           try {
             overlay ??= new GpuDepthOverlay(result.gpuDepth.device, map, terrain.active, () => {
