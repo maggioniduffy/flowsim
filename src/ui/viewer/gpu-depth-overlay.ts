@@ -39,7 +39,10 @@ export class GpuDepthOverlay {
     device.queue.writeBuffer(this.mask, 0, Uint32Array.from(active));
     this.uniforms = device.createBuffer({ size: 144, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     parent.append(this.canvas);
-    void device.lost.then(() => { if (!this.disposed) this.onLost(); });
+    void device.lost.then(info => {
+      console.warn('GPU depth overlay: device lost:', info.reason, info.message);
+      if (!this.disposed) this.onLost();
+    });
   }
   draw(frame: GPUBuffer, corners: Point[], project: (p: Point) => number[], nx: number, ny: number,
     max: number, dry: number, stops: RGB[]): void {
