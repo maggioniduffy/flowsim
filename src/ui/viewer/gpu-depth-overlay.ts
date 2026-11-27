@@ -79,26 +79,29 @@ export class GpuDepthOverlay {
         { binding: 2, resource: { buffer: this.uniforms } },
       ] });
     } finally { this.checkValidation(this.device.popErrorScope()); }
-    const encoder = this.device.createCommandEncoder();
-    const texture = this.context.getCurrentTexture();
-    const pass = encoder.beginRenderPass({ colorAttachments: [{ view: texture.createView(),
-      clearValue: { r: 0, g: 0, b: 0, a: 0 }, loadOp: 'clear', storeOp: 'store' }] });
-    pass.setPipeline(this.pipeline); pass.setBindGroup(0, group); pass.draw(6); pass.end();
-    if (this.probeRequested) {
-      const stride = Math.ceil(w * 4 / 256) * 256;
-      const read = this.device.createBuffer({ size: stride * h, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
-      encoder.copyTextureToBuffer({ texture }, { buffer: read, bytesPerRow: stride }, { width: w, height: h });
-      this.probeResult = Promise.resolve().then(async () => {
-        try {
-          await read.mapAsync(GPUMapMode.READ);
-          const pixels = new Uint8Array(read.getMappedRange());
-          let count = 0;
-          for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (pixels[y * stride + x * 4 + 3]) count++;
-          read.unmap(); return count;
-        } finally { read.destroy(); }
-      });
-    }
-    this.device.queue.submit([encoder.finish()]);
+    this.device.pushErrorScope('validation');
+    try {
+      const encoder = this.device.createCommandEncoder();
+      const texture = this.context.getCurrentTexture();
+      const pass = encoder.beginRenderPass({ colorAttachments: [{ view: texture.createView(),
+        clearValue: { r: 0, g: 0, b: 0, a: 0 }, loadOp: 'clear', storeOp: 'store' }] });
+      pass.setPipeline(this.pipeline); pass.setBindGroup(0, group); pass.draw(6); pass.end();
+      if (this.probeRequested) {
+        const stride = Math.ceil(w * 4 / 256) * 256;
+        const read = this.device.createBuffer({ size: stride * h, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+        encoder.copyTextureToBuffer({ texture }, { buffer: read, bytesPerRow: stride }, { width: w, height: h });
+        this.probeResult = Promise.resolve().then(async () => {
+          try {
+            await read.mapAsync(GPUMapMode.READ);
+            const pixels = new Uint8Array(read.getMappedRange());
+            let count = 0;
+            for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (pixels[y * stride + x * 4 + 3]) count++;
+            read.unmap(); return count;
+          } finally { read.destroy(); }
+        });
+      }
+      this.device.queue.submit([encoder.finish()]);
+    } finally { this.checkValidation(this.device.popErrorScope()); }
     this.canvas.style.display = '';
     (this.canvas as HTMLCanvasElement & { probeDepth: () => Promise<number> }).probeDepth = () => {
       this.probeRequested = true;

@@ -43,7 +43,7 @@ it('reports validation errors from the first draw bind group', async () => {
   vi.stubGlobal('GPUBufferUsage', { STORAGE: 1, COPY_DST: 2, UNIFORM: 4 });
   const buffer = { destroy: vi.fn() };
   const pass = { setPipeline: vi.fn(), setBindGroup: vi.fn(), draw: vi.fn(), end: vi.fn() };
-  const device = { pushErrorScope: vi.fn(), popErrorScope: vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce({ message: 'bad binding' }),
+  const device = { pushErrorScope: vi.fn(), popErrorScope: vi.fn().mockResolvedValue(null).mockResolvedValueOnce(null).mockResolvedValueOnce({ message: 'bad binding' }),
     createShaderModule: () => ({ getCompilationInfo: async () => ({ messages: [] }) }),
     createRenderPipeline: () => ({ getBindGroupLayout: vi.fn() }), createBuffer: () => buffer, createBindGroup: vi.fn(),
     createCommandEncoder: () => ({ beginRenderPass: () => pass, finish: vi.fn() }),
@@ -52,5 +52,7 @@ it('reports validation errors from the first draw bind group', async () => {
   const overlay = new GpuDepthOverlay(device as unknown as GPUDevice, { append: vi.fn() } as unknown as HTMLElement, new Uint8Array([1]), failure);
   overlay.draw(buffer as unknown as GPUBuffer, [[0, 0], [0, 1], [1, 1], [1, 0]], p => p, 1, 1, 1, 0, []);
   await vi.waitFor(() => expect(failure).toHaveBeenCalledWith('bad binding'));
-  expect(device.pushErrorScope).toHaveBeenCalledTimes(2);
+  // Construction, bind group, and draw submission are each scoped.
+  expect(device.pushErrorScope).toHaveBeenCalledTimes(3);
+  expect(device.popErrorScope).toHaveBeenCalledTimes(3);
 });

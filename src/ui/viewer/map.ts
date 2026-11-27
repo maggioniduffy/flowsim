@@ -67,6 +67,7 @@ export function createMap(map: HTMLDivElement, legend: HTMLElement, caption: HTM
     redraw = () => render(built, result, frameIndex, quantity, dry, language, theme, false, points, section);
     if (overlayResult !== result) {
       overlay?.destroy(); overlay = undefined; vectors?.remove(); vectors = undefined; overlayResult = result;
+      delete map.dataset.depthOverlayError;
     }
     overlayDraw = () => {};
     overlay?.hide();
@@ -176,18 +177,19 @@ export function createMap(map: HTMLDivElement, legend: HTMLElement, caption: HTM
         if (quantity === 'timeOfMax') legend.append(element('p', t.timeOfMaxNote));
         map.dataset.frameTime = String(time);
       }
-      layers.push(new PathLayer({ id: 'catchment',
+      // On the GPU path the vector canvas draws these above the depth overlay instead.
+      if (map.dataset.depthRenderer !== 'gpu') layers.push(new PathLayer({ id: 'catchment',
         data: built.scenario.terrain.catchment.coordinates.map(path => ({ path })),
         getPath: d => d.path as [number, number][], getColor: [...themeColour('text'), 204],
         getWidth: vectorStyle.pathWidth, widthUnits: 'pixels' }));
       const k = built.outlet.index;
-      layers.push(new ScatterplotLayer({ id: 'outlet',
+      if (map.dataset.depthRenderer !== 'gpu') layers.push(new ScatterplotLayer({ id: 'outlet',
         data: [{ position: cellCentre(terrain, k % grid.nx, Math.floor(k / grid.nx)) }],
         getPosition: d => d.position, getRadius: vectorStyle.outletRadius, radiusUnits: 'pixels',
         getFillColor: themeColour('water'), stroked: true, getLineColor: themeColour('casing'),
         lineWidthMinPixels: vectorStyle.markerWidth }));
     }
-    if (points.length) {
+    if (points.length && map.dataset.depthRenderer !== 'gpu') {
       const data = points.map((position, i) => ({ position, label: String(i + 1) }));
       layers.push(new ScatterplotLayer({ id: 'points', data, getPosition: d => d.position,
         getRadius: vectorStyle.pointRadius, radiusUnits: 'pixels', getFillColor: themeColour('casing'),
@@ -195,7 +197,7 @@ export function createMap(map: HTMLDivElement, legend: HTMLElement, caption: HTM
       layers.push(new TextLayer({ id: 'point-labels', data, getPosition: d => d.position,
         getText: d => d.label, getColor: themeColour('text'), getSize: vectorStyle.labelSize }));
     }
-    if (section.length) {
+    if (section.length && map.dataset.depthRenderer !== 'gpu') {
       layers.push(new ScatterplotLayer({ id: 'section-endpoints', data: section,
         getPosition: d => d, getRadius: vectorStyle.sectionRadius, radiusUnits: 'pixels', getFillColor: themeColour('text') }));
       if (section.length === 2) layers.push(new PathLayer({ id: 'section', data: [section],
