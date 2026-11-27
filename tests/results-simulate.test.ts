@@ -9,6 +9,7 @@ it("records frames and every-step envelope without changing the input", async ()
   const before = structuredClone(built.state);
   const result = await simulate(built, { backend: "cpu", until: 7, snapshotIntervalS: 3 });
   expect(result.times).toEqual([0, 3, 6, 7]);
+  expect(result.gpuDepth).toBeUndefined();
   expect(built.state).toEqual(before);
   const state = structuredClone(before);
   const solver = new ReferenceSolver(built.grid, state, built.options);

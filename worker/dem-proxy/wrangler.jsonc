@@ -1,0 +1,5 @@
+{
+  "name": "flowsim-dem-proxy",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-26"
+}

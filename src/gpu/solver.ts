@@ -14,9 +14,11 @@ import reduceShader from "./reduce.wgsl?raw";
 import secondShader from "./second-order.wgsl?raw";
 import commonShader from "./common.wgsl?raw";
 import envelopeShader from "./envelope.wgsl?raw";
+import depthCopyShader from "./depth-copy.wgsl?raw";
 
 /** Float32 first-order finite-volume implementation. Calls are serialized in submission order. */
 export class GpuSolver {
+  private depthCopyPipeline: GPUComputePipeline | undefined;
   private current = 0;
   private elapsed = 0;
   private destroyed = false;
@@ -452,6 +454,25 @@ export class GpuSolver {
         if (this.failure) throw this.failure;
         return result;
       } finally { read.destroy(); }
+    });
+  }
+  /** Copy the current depth into a caller-owned storage buffer. */
+  copyDepthTo(dst: GPUBuffer): Promise<void> {
+    return this.serial(async () => {
+      if (dst.size !== this.grid.nx * this.grid.ny * 4) throw new RangeError("Invalid depth buffer size");
+      this.depthCopyPipeline ??= await this.device.createComputePipelineAsync({ layout: "auto",
+        compute: { module: this.device.createShaderModule({ code: depthCopyShader }), entryPoint: "main" } });
+      const group = this.device.createBindGroup({ layout: this.depthCopyPipeline.getBindGroupLayout(0), entries: [
+        { binding: 0, resource: { buffer: this.states[this.current] } },
+        { binding: 1, resource: { buffer: dst } },
+      ] });
+      const encoder = this.device.createCommandEncoder();
+      const pass = encoder.beginComputePass();
+      pass.setPipeline(this.depthCopyPipeline); pass.setBindGroup(0, group);
+      pass.dispatchWorkgroups(Math.ceil(this.grid.nx * this.grid.ny / 64)); pass.end();
+      this.device.queue.submit([encoder.finish()]);
+      await this.device.queue.onSubmittedWorkDone();
+      if (this.failure) throw this.failure;
     });
   }
   readState(): Promise<State> {

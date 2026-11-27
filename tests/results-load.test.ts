@@ -27,3 +27,17 @@ it("loads a complete demo from files", async () => {
   const demo = await buildDemo();
   expect([built.grid.nx, built.grid.ny]).toEqual([demo.grid.nx, demo.grid.ny]);
 });
+
+it("loads a GLO-30 scenario using its provider without a DEM file", async () => {
+  const { readDem, COPERNICUS_GLO30 } = await import("../src/terrain/dem");
+  const scenario = { ...DEMO_SCENARIO, terrain: { ...DEMO_SCENARIO.terrain,
+    dem: { ...DEMO_SCENARIO.terrain.dem, uri: "glo30:auto" } } };
+  const file = new File([JSON.stringify(scenario)], "scenario.json");
+  const provider = async () => ({ ...await readDem(demoDem(), COPERNICUS_GLO30),
+    missingTiles: ["S39_00_W069_00"] });
+  const built = await loadScenarioFiles([file], { demProvider: provider });
+  expect(built.provenance.find(p => p.input === "terrain")).toMatchObject({
+    source: COPERNICUS_GLO30.attribution, missingTiles: ["S39_00_W069_00"],
+  });
+  await expect(loadScenarioFiles([file])).rejects.toThrow(/glo30/i);
+});

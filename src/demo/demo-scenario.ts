@@ -31,9 +31,11 @@ export const DEMO_SCENARIO = parseScenario({
       [-68.1235, -38.9015], [-68.1385, -38.9015],
       [-68.1385, -38.9165],
     ]] },
-    catchmentSource: "Polígono sintético (caso sintético)", cellSize: 30,
+    catchmentSource: "Polígono sintético (caso sintético)",
+    catchmentPeriod: "caso sintético", cellSize: 30,
   },
-  manning: { kind: "constant", n: 0.035, source: "sin verificar" },
+  manning: { kind: "constant", n: 0.035, source: "sin verificar",
+    period: "caso sintético" },
   storm: { version: 0, source: "caso sintético", period: "caso sintético",
     verified: false, durationS: 600, series: [{ t_s: 0, intensity_mm_h: 30 }] },
   solver: { order: 2 },
@@ -47,9 +49,8 @@ export const demoLoader: Loader = async (uri) => {
 
 export async function buildDemo(): Promise<BuiltScenario> {
   const built = await buildScenario(DEMO_SCENARIO, demoLoader);
-  // The general builder has no period field for catchment or Manning inputs.
   built.provenance = built.provenance.map((entry) => ({
-    ...entry, period: entry.period || "caso sintético", verified: false,
+    ...entry, verified: false,
   }));
   built.manning.provenance = built.manning.provenance.map((entry) => ({
     ...entry, verified: false,
