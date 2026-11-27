@@ -55,12 +55,96 @@ test('viewer runs the demo and translates its provenance', async ({ page }) => {
   await range.fill('3');
   await expect(sectionCaption).not.toHaveText(oldCaption!);
   await expect(range).toBeFocused();
+  const noPageScroll = () => page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1);
+  expect(await noPageScroll()).toBe(true);
+  await expect(page.getByTestId('viewer-source')).toContainText('caso sintético');
+  await page.getByTestId('tab-provenance').click();
   await expect(page.getByTestId('provenance')).toContainText('caso sintético');
   await expect(page.getByTestId('provenance')).toContainText('sin verificar');
   await page.getByTestId('language-toggle').click();
   await expect(notice).toContainText('Model verified against reference cases');
   await expect(page.getByTestId('provenance')).toContainText('Sources and period');
+  await expect(page.getByTestId('tab-provenance')).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  expect(await noPageScroll()).toBe(true);
+});
+
+for (const size of [{ width: 1280, height: 800 }, { width: 375, height: 812 }]) {
+  test(`viewer fills the viewport without page scroll at ${size.width}x${size.height}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.goto('/viewer');
+    await expect(page.getByTestId('viewer-results')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    // Only the active results pane scrolls.
+    const pane = page.locator('[data-pane="points"]');
+    expect(await pane.evaluate(el => getComputedStyle(el).overflowY)).toBe('auto');
+    expect(await pane.evaluate(el => {
+      const filler = document.createElement('div');
+      filler.style.height = `${innerHeight * 2}px`;
+      el.append(filler);
+      el.scrollTop = 100;
+      const scrolled = el.scrollTop > 0 && window.scrollY === 0;
+      filler.remove();
+      return scrolled;
+    })).toBe(true);
+    expect(await page.locator('[data-pane="section"]').isHidden()).toBe(true);
+    // Margins around the layout stay small.
+    const box = (await page.locator('.viewer-layout').boundingBox())!;
+    expect(box.x).toBeLessThanOrEqual(16);
+    expect(box.y).toBeLessThanOrEqual(56);
+    // The map fills its card, also after the layout changes.
+    const map = page.locator('.viewer-map');
+    const canvas = map.locator('canvas');
+    await expect(canvas).toBeVisible();
+    const before = (await canvas.boundingBox())!;
+    const mapBox = (await map.boundingBox())!;
+    expect(Math.abs(before.width - mapBox.width)).toBeLessThanOrEqual(1);
+    await page.getByTestId('viewer-divider').focus();
+    await page.keyboard.press(size.width > 800 ? 'ArrowLeft' : 'ArrowUp');
+    await expect.poll(async () => {
+      const b = (await canvas.boundingBox())!;
+      return size.width > 800 ? b.width : b.height;
+    }).toBeLessThan(size.width > 800 ? before.width : before.height);
+    const after = (await canvas.boundingBox())!;
+    const afterMap = (await map.boundingBox())!;
+    expect(Math.abs(after.width - afterMap.width)).toBeLessThanOrEqual(1);
+    expect(Math.abs(after.height - afterMap.height)).toBeLessThanOrEqual(1);
+  });
+}
+
+test('divider resizes the results column from the keyboard and by dragging', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/viewer');
+  const results = page.getByTestId('viewer-results');
+  const divider = page.getByTestId('viewer-divider');
+  await expect(divider).toHaveAccessibleName(/Redimensionar/);
+  const start = (await results.boundingBox())!.width;
+  await divider.focus();
+  await page.keyboard.press('ArrowLeft');
+  const wider = (await results.boundingBox())!.width;
+  expect(wider).toBeGreaterThan(start + 20);
+  await page.getByTestId('tab-provenance').click();
+  await page.getByTestId('language-toggle').click();
+  await expect(page.getByTestId('tab-provenance')).toHaveAttribute('aria-selected', 'true');
+  expect((await results.boundingBox())!.width).toBeCloseTo(wider, 0);
+  await divider.focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  expect((await results.boundingBox())!.width).toBeLessThan(start - 20);
+  // Clamped: the map keeps a minimum share of the layout.
+  for (let i = 0; i < 20; i++) await page.keyboard.press('ArrowLeft');
+  const layoutWidth = (await page.locator('.viewer-layout').boundingBox())!.width;
+  const mapWidth = (await page.locator('.viewer-mapcol').boundingBox())!.width;
+  expect(mapWidth).toBeGreaterThanOrEqual(layoutWidth * 0.34);
+  // Dragging moves it back.
+  const handle = (await divider.boundingBox())!;
+  const widthBefore = (await results.boundingBox())!.width;
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + handle.width / 2 + 150, handle.y + handle.height / 2, { steps: 5 });
+  await page.mouse.up();
+  expect((await results.boundingBox())!.width).toBeLessThan(widthBefore - 100);
 });
 test('runs on CPU without WebGPU', async ({ page }) => {
   test.setTimeout(240_000);
@@ -118,6 +202,7 @@ test('loads a GLO-30 scenario through the proxy', async ({ page }) => {
     buffer: Buffer.from(JSON.stringify(scenario)) });
   await expect(page.getByRole('status').filter({ hasText: 'Descargando GLO-30' })).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: 'Ejecución completada' })).toBeVisible({ timeout: 180000 });
+  await page.getByTestId('tab-provenance').click();
   await expect(page.getByTestId('provenance')).toContainText('© DLR e.V. 2010-2014');
   await expect(page.getByTestId('provenance')).toContainText('produced using Copernicus WorldDEM-30');
 });
