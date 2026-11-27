@@ -25,6 +25,9 @@ it('splits gaps, labels series, and scales the cursor', () => {
   expect(svg.attributes['aria-label']).toContain('Depth. Water');
   expect(nodes(svg, 'polyline')).toHaveLength(2);
   expect(nodes(svg, 'line').find(n => n.attributes.class === 'cursor')?.attributes.x1).toBe('230');
+  const label = nodes(svg, 'text').find(n => n.textContent === 'm')!;
+  const topTick = nodes(svg, 'text').find(n => n.attributes['text-anchor'] === 'end')!;
+  expect(Number(label.attributes.y) + 4).toBeLessThan(Number(topTick.attributes.y) - 8);
 });
 
 it('preserves the verification plot attributes', () => {

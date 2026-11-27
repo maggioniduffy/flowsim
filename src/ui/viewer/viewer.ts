@@ -16,6 +16,7 @@ import { createMap } from './map';
 import { clampSplit, splitFromKey, splitFromPointer } from './layout';
 import { quantities, TIME_OF_MAX_MIN_DEPTH, type Quantity } from './quantities';
 import { formatTime, renderTimeline } from './timeline';
+import { provenanceDetails, provenanceSummary } from './provenance';
 
 type Theme = 'light' | 'dark';
 type Context = { language: Language; theme: Theme };
@@ -240,8 +241,7 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
       sectionRoot.append(element('p', t.noRun, 'muted'));
       return;
     }
-    const sources = built.provenance.map(p => `${t[p.input]}: ${p.source} · ${p.period || t.missing}`).join(' | ');
-    const provenance = `${t.source}: ${sources}${built.provenance.some(p => !p.verified) ? ` · ${t.notice}` : ''}`;
+    const provenance = provenanceSummary(built, t);
     if (points.length) {
       points.forEach((point, index) => {
         const sample = pointSeries(result!, built!, ...point);
@@ -257,7 +257,7 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
         const maxTime = sample.max.h >= Math.fround(TIME_OF_MAX_MIN_DEPTH) ? formatTime(sample.max.tMaxH) : '—';
         card.append(element('p', `${t.envelope}: ${t.depth} ${fmt(sample.max.h)} · ${t.speed} ${fmt(sample.max.speed)} · ${t.unitQ} ${fmt(sample.max.unitQ)} · ${t.timeOfMax}: ${maxTime}`, 'num'),
           element('p', t.timeOfMaxNote),
-          element('p', provenance));
+          element('p', provenance, 'provenance-summary'), provenanceDetails(built!, t));
         const remove = element('button', t.remove, 'pill');
         remove.onclick = () => { points = points.filter((_, i) => i !== index); render(); };
         card.append(remove); root.append(card);
@@ -281,8 +281,15 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
             { name: t.maxSurface, style: 'max', values: samples.map(s => [s.distance, s.maxSurface]) },
           ] });
         chart.classList.add('wide');
-        chart.append(element('p', `${formatTime(result.times[frame])} · ${t.length}: ${fmt(length)} m · ${t.sampling} ${fmt(samples.length > 1 ? (length - samples[0].distance) / (samples.length - 1) : 0)} m · ${provenance}`));
-        sectionRoot.append(chart);
+        chart.append(element('p', `${formatTime(result.times[frame])} · ${t.length}: ${fmt(length)} m · ${t.sampling} ${fmt(samples.length > 1 ? (length - samples[0].distance) / (samples.length - 1) : 0)} m`, 'section-caption'),
+          element('p', provenance, 'provenance-summary'), provenanceDetails(built, t));
+        const depthChart = lineChart({ title: t.sectionDepth, xLabel: t.distance, yLabel: t.depth, language,
+          series: [
+            { name: t.depth, style: 'water', values: samples.map(s => [s.distance, s.surface - s.bed]) },
+            { name: t.maxDepth, style: 'max', values: samples.map(s => [s.distance, s.maxSurface - s.bed]) },
+          ] });
+        depthChart.classList.add('wide');
+        sectionRoot.append(chart, depthChart);
       }
     } else sectionRoot.append(element('p', t.emptySection, 'muted'));
     panes.points.scrollTop = scroll.points;
@@ -318,9 +325,7 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
       tabs.append(button);
       panes[name].hidden = tab !== name;
     }
-    const summary = built
-      ? `${demo ? `${t.synthetic} · ` : ''}${t.source}: ${built.provenance.map(p => `${t[p.input]}: ${p.source} · ${p.period || t.missing}`).join(' | ')}`
-      : '';
+    const summary = built ? `${demo ? `${t.synthetic} · ` : ''}${provenanceSummary(built, t)}` : '';
     source.textContent = summary;
     source.title = summary;
     source.hidden = !summary;
@@ -451,10 +456,10 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
     if (result?.intervalGrown) {
       runBlock.append(element('p', `${t.interval}: ${fmt(result.snapshotIntervalS)} s`, 'rail-meta'));
     }
-    rail.append(scenario, runBlock);
+    rail.append(element('p', t.intro, 'rail-intro'), scenario, runBlock);
     if (result) {
       const view = block(t.view);
-      view.append(control, tools);
+      view.append(control, element('p', t[`hint_${quantity}`], 'rail-hint'), tools);
       if (outside) {
         const status = element('p', t.outside);
         status.setAttribute('role', 'status');

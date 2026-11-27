@@ -12,6 +12,7 @@ import { hillshade } from './hillshade';
 import { bitmapCorners } from './bounds';
 import { basemapUrl, loadBasemap } from './basemap';
 import { formatTime } from './timeline';
+import { provenanceDetails, provenanceSummary } from './provenance';
 import { quantityMaximum, quantityValues, type Quantity } from './quantities';
 import { dataRamp, orderByLuminance, ramp, themeColour } from './theme-colours';
 
@@ -168,12 +169,8 @@ export function createMap(map: HTMLDivElement, legend: HTMLElement, caption: HTM
         const time = result.times[frameIndex];
         const timeText = quantity.startsWith('max') || quantity === 'timeOfMax' ? `${t.envelope} 0–${formatTime(result.times.at(-1)!)}`
           : formatTime(time);
-        const sources = element('div', undefined, 'legend-sources');
-        for (const p of built.provenance) {
-          sources.append(element('div', `${t[p.input]}: ${p.source} · ${p.period || t.missing}`));
-        }
         legend.append(element('strong', quantity === 'timeOfMax' ? `${t[quantity]} (${t.minutes})` : t[quantity]), bar, ticks,
-          element('p', timeText, 'num'), sources, element('p', t.sourcesInPanel, 'legend-panel-note'));
+          element('p', timeText, 'num'), element('p', provenanceSummary(built, t), 'provenance-summary'), provenanceDetails(built, t));
         if (quantity === 'timeOfMax') legend.append(element('p', t.timeOfMaxNote));
         map.dataset.frameTime = String(time);
       }

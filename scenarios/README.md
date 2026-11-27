@@ -44,6 +44,10 @@ report checks, including GPU agreement, remain separate. Outflow is not
 accounted for, so volume differences mix storage and outflow and are not a
 mass balance.
 
+For a runnable scenario built on a real delineated catchment, see
+[`neuquen-basin/`](neuquen-basin/README.md). It commits only the cropped DEM
+(96 KB) and the scenario JSON; the source tile is not committed.
+
 Licence notices for adapted or modified data and distribution:
 
 > produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus
