@@ -24,6 +24,14 @@ alongside the GPU comparison. It lists the five largest GPU–CPU depth
 differences at the last output with cell index, x/y grid coordinates, CPU
 and GPU depth, bed elevation and absolute difference (depths and bed in m).
 
+The diagnostic also runs the same scenario with all boundary edges set to
+walls, on CPU and GPU using the closed CPU time steps. For each output it
+reports stored volume, cumulative rain, their residual (volume minus rain),
+the residual divided by rain, and GPU minus CPU volume. The ratio is `null`
+when cumulative rain is zero. With walls and initially dry conditions, any
+residual indicates non-conservation inside the scheme; comparing this result
+with the open run separates outflow-boundary effects.
+
 The sensitivity diagnostic makes no tolerance decision. The existing general
 report checks, including GPU agreement, remain separate. Outflow is not
 accounted for, so volume differences mix storage and outflow and are not a

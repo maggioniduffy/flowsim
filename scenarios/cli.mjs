@@ -61,7 +61,18 @@ function summary(report) {
     lines.push("");
   }
   if (report.sensitivity) {
-    lines.push("## Sensitivity volumes", "",
+    lines.push("## Closed basin (all walls)", "",
+      "Residual is volume minus cumulative rain; ratios are — when rain is zero.", "",
+      "| Time (s) | Backend | Volume (m³) | Rain volume (m³) | Residual (m³) | Residual / rain | GPU − CPU volume (m³) |",
+      "| ---: | --- | ---: | ---: | ---: | ---: | ---: |");
+    for (const cpu of report.sensitivity.closed.cpu) {
+      const gpu = report.sensitivity.closed.gpu?.find((v) => v.time === cpu.time);
+      lines.push(`| ${cpu.time} | CPU | ${cpu.volume} | ${cpu.rainVolume} | ${cpu.residual} | ${cpu.relativeToRain ?? "—"} | — |`);
+      if (gpu) lines.push(`| ${gpu.time} | GPU | ${gpu.volume} | ${gpu.rainVolume} | ${gpu.residual} | ${gpu.relativeToRain ?? "—"} | ${gpu.deltaVolume} |`);
+    }
+    if (report.sensitivity.closed.skipped)
+      lines.push("", `Closed GPU skipped: ${report.sensitivity.closed.skipped}`);
+    lines.push("", "## Sensitivity volumes", "",
       "Δvolume is relative to CPU; relative Δvolume is divided by cumulative rain (— when zero).", "",
       "| Time (s) | CPU volume (m³) | Rain volume (m³) | Run | Volume (m³) | Δvolume (m³) | Δvolume / rain | Added at restart (m³) |",
       "| ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |");
@@ -95,7 +106,7 @@ function summary(report) {
 }
 async function gpuRun(server, built, cpu, options) {
   const { chromium } = await import("@playwright/test");
-  await server.listen();
+  if (!server.httpServer?.listening) await server.listen();
   const address = server.httpServer?.address();
   if (!address || typeof address === "string") throw Error("No server port");
   const url = `http://127.0.0.1:${address.port}/scenario-runner`;
@@ -174,7 +185,7 @@ async function main() {
   try {
     const { buildScenario } =
       await server.ssrLoadModule("/src/scenario/build.ts");
-    const { runCpu, compare, sensitivityEnsemble, volumeComparisons } =
+    const { runCpu, compare, sensitivityEnsemble, volumeComparisons, closedBasinReport } =
       await server.ssrLoadModule("/scenarios/run.ts");
     const dem = await server.ssrLoadModule("/src/terrain/dem.ts");
     const built = await buildScenario(json, load, { maxDemCells: maxCells });
@@ -209,7 +220,15 @@ async function main() {
       })).sort((a, b) => b.absDifference - a.absDifference).slice(0, 5) : [];
       const gpuVolumes = backends.gpu?.snapshots ?
         volumeComparisons(cpu.snapshots, backends.gpu.snapshots) : null;
-      sensitivity = { gpuVolumes, ensemble, worstCells };
+      const closedInput = { ...built, options: { ...built.options, boundaries: {} } };
+      const closedCpu = runCpu(closedInput, until);
+      let closedGpu;
+      try { closedGpu = await gpuRun(server, closedInput, closedCpu, opts); }
+      catch (error) { closedGpu = { skipped: String(error) }; }
+      const closed = { ...closedBasinReport(closedCpu.snapshots,
+        closedGpu.snapshots ?? null),
+        ...(closedGpu.skipped ? { skipped: closedGpu.skipped } : {}) };
+      sensitivity = { gpuVolumes, ensemble, worstCells, closed };
     }
     const snapshots = Object.values(backends).flatMap((b) => b.snapshots ?? []);
     const comparisons = backends.gpu?.comparisons;

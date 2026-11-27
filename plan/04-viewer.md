@@ -415,3 +415,12 @@ including the two left out by decision.
   the fallback). Overlay drawing stays **sin verificar en hardware**: no
   machine with working WebGPU canvas presentation was available (likely
   Windows or macOS, where WebGPU is on by default).
+- L28 (2026-11-27, P6 step): user chose "Medir salida y decidir". Before
+  instrumenting the outflow boundary, `--sensitivity` now also reruns the
+  scene with all edges as walls (`boundaries: {}`) on CPU and on GPU
+  (replaying the closed CPU time steps) and reports per output volume,
+  cumulative rain, residual, residual / rain and GPU − CPU volume
+  ("Closed basin (all walls)" table). Reading: GPU residual ≈ 0 → the
+  open-run loss comes from the outflow boundary (instrument it next);
+  GPU residual ≠ 0 → non-conservation inside the kernels. No solver
+  change; the result comes from the `scenario-glo30.yml` run on CI.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { runCpu, sensitivityEnsemble, volumeComparisons } from "../scenarios/run";
+import { closedBasinReport, runCpu, sensitivityEnsemble, volumeComparisons } from "../scenarios/run";
 import { createState } from "../src/core/grid";
 
 const grid = { nx: 3, ny: 1, dx: 10, dy: 10 };
@@ -35,6 +35,25 @@ describe("scenario sensitivity", () => {
       expect(result[i].comparisons[0].relativeL1H)
         .toBeGreaterThan(result[i - 1].comparisons[0].relativeL1H);
     }
+  });
+
+  it("reports closed-basin mass conservation at every output", () => {
+    const input = { grid, state: createState(grid), options: {
+      boundaries: {}, rain: { series: [{ time: 0, value: 0.001 }] } },
+      outputTimes: [0, 1, 2, 3] };
+    const cpu = runCpu(input);
+    const closed = closedBasinReport(cpu.snapshots, cpu.snapshots);
+    expect(closed.cpu).toHaveLength(4);
+    expect(closed.gpu).toHaveLength(4);
+    for (const entry of closed.cpu) {
+      expect(entry).toHaveProperty("volume");
+      expect(entry).toHaveProperty("rainVolume");
+      expect(entry).toHaveProperty("residual");
+      expect(entry).toHaveProperty("relativeToRain");
+      if (entry.relativeToRain !== null)
+        expect(Math.abs(entry.relativeToRain)).toBeLessThanOrEqual(1e-10);
+    }
+    expect(closed.gpu?.every((entry) => entry.deltaVolume === 0)).toBe(true);
   });
 
   it("reports zero volume differences for identical snapshots", () => {

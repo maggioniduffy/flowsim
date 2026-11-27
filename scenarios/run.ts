@@ -124,6 +124,19 @@ export function volumeComparisons(cpu: RunSnapshot[], other: RunSnapshot[]) {
   });
 }
 
+/** Summarize closed-basin storage relative to cumulative rainfall. */
+export function closedBasinReport(cpu: RunSnapshot[], gpu: RunSnapshot[] | null) {
+  const balances = (snapshots: RunSnapshot[]) => snapshots.map((s) => {
+    const residual = s.volume - s.rainVolume;
+    return { time: s.time, volume: s.volume, rainVolume: s.rainVolume,
+      residual, relativeToRain: s.rainVolume === 0 ? null : residual / s.rainVolume };
+  });
+  const cpuBalances = balances(cpu);
+  const comparisons = gpu ? volumeComparisons(cpu, gpu) : null;
+  return { cpu: cpuBalances, gpu: gpu && comparisons ? balances(gpu).map((s, i) =>
+    ({ ...s, deltaVolume: comparisons[i].deltaVolume })) : null };
+}
+
 /** Restart at the first output at or after storm end and perturb wet depths. */
 export function sensitivityEnsemble(input: Input, baseline: OutputState[],
   stormEnd: number, epsilons = [1e-7, 1e-6, 1e-5]) {
