@@ -301,7 +301,8 @@ td.num { white-space: nowrap; }
   .viewer-map-card .map-caption { bottom: 104px; }
 }
 
-.gpu-depth-overlay {
+.gpu-depth-overlay,
+.gpu-vector-overlay {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -309,3 +310,5 @@ td.num { white-space: nowrap; }
   pointer-events: none;
   z-index: 1;
 }
+
+.gpu-vector-overlay { z-index: 2; }

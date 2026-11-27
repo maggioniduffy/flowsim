@@ -24,7 +24,7 @@ export class GpuDepthOverlay {
   private disposed = false;
   private probeRequested = false;
   private probeResult: Promise<number> | undefined;
-  constructor(private device: GPUDevice, parent: HTMLElement, active: Uint8Array, private onLost: () => void) {
+  constructor(private device: GPUDevice, parent: HTMLElement, active: Uint8Array, private onLost: (validationError?: string) => void) {
     this.canvas.className = 'gpu-depth-overlay';
     this.canvas.setAttribute('aria-hidden', 'true');
     const context = this.canvas.getContext('webgpu');
@@ -32,9 +32,17 @@ export class GpuDepthOverlay {
     this.context = context;
     const format = navigator.gpu.getPreferredCanvasFormat();
     context.configure({ device, format, alphaMode: 'premultiplied', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
-    const module = device.createShaderModule({ code: shader });
-    this.pipeline = device.createRenderPipeline({ layout: 'auto', vertex: { module, entryPoint: 'vertex' },
-      fragment: { module, entryPoint: 'fragment', targets: [{ format }] }, primitive: { topology: 'triangle-list' } });
+    device.pushErrorScope('validation');
+    let module: GPUShaderModule;
+    try {
+      module = device.createShaderModule({ code: shader });
+      this.pipeline = device.createRenderPipeline({ layout: 'auto', vertex: { module, entryPoint: 'vertex' },
+        fragment: { module, entryPoint: 'fragment', targets: [{ format }] }, primitive: { topology: 'triangle-list' } });
+    } finally { this.checkValidation(device.popErrorScope()); }
+    void module.getCompilationInfo().then(info => {
+      const error = info.messages.find(message => message.type === 'error');
+      if (error) this.fail(error.message);
+    }).catch(error => this.fail(String(error)));
     this.mask = device.createBuffer({ size: active.length * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(this.mask, 0, Uint32Array.from(active));
     this.uniforms = device.createBuffer({ size: 144, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
@@ -43,6 +51,14 @@ export class GpuDepthOverlay {
       console.warn('GPU depth overlay: device lost:', info.reason, info.message);
       if (!this.disposed) this.onLost();
     });
+  }
+  private fail(message: string): void {
+    if (this.disposed) return;
+    console.warn('GPU depth overlay validation failed:', message);
+    this.onLost(message);
+  }
+  private checkValidation(result: Promise<GPUError | null>): void {
+    void result.then(error => { if (error) this.fail(error.message); }).catch(error => this.fail(String(error)));
   }
   draw(frame: GPUBuffer, corners: Point[], project: (p: Point) => number[], nx: number, ny: number,
     max: number, dry: number, stops: RGB[]): void {
@@ -55,10 +71,14 @@ export class GpuDepthOverlay {
     const clip = cornersToClip(corners, project, width, height);
     for (let i = 0; i < 4; i++) f.set(clip.subarray(i * 2, i * 2 + 2), 20 + i * 4);
     this.device.queue.writeBuffer(this.uniforms, 0, raw);
-    const group = this.device.createBindGroup({ layout: this.pipeline.getBindGroupLayout(0), entries: [
-      { binding: 0, resource: { buffer: frame } }, { binding: 1, resource: { buffer: this.mask } },
-      { binding: 2, resource: { buffer: this.uniforms } },
-    ] });
+    this.device.pushErrorScope('validation');
+    let group: GPUBindGroup;
+    try {
+      group = this.device.createBindGroup({ layout: this.pipeline.getBindGroupLayout(0), entries: [
+        { binding: 0, resource: { buffer: frame } }, { binding: 1, resource: { buffer: this.mask } },
+        { binding: 2, resource: { buffer: this.uniforms } },
+      ] });
+    } finally { this.checkValidation(this.device.popErrorScope()); }
     const encoder = this.device.createCommandEncoder();
     const texture = this.context.getCurrentTexture();
     const pass = encoder.beginRenderPass({ colorAttachments: [{ view: texture.createView(),

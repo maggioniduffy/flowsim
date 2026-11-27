@@ -7,6 +7,7 @@ import { element } from '../dom';
 import { viewerStrings, type Language } from '../i18n';
 import { colourGrid } from './colormap';
 import { GpuDepthOverlay } from './gpu-depth-overlay';
+import { drawVectorOverlay, vectorStyle } from './vector-overlay';
 import { hillshade } from './hillshade';
 import { bitmapCorners } from './bounds';
 import { basemapUrl, loadBasemap } from './basemap';
@@ -30,6 +31,7 @@ export function createMap(map: HTMLDivElement, legend: HTMLElement, caption: HTM
   let currentScenario: BuiltScenario | undefined;
   let interacted = false;
   let overlay: GpuDepthOverlay | undefined;
+  let vectors: HTMLCanvasElement | undefined;
   let overlayResult: RunResult | undefined;
   let overlayDraw = () => {};
   let lostDevice: GPUDevice | undefined;
@@ -64,10 +66,11 @@ export function createMap(map: HTMLDivElement, legend: HTMLElement, caption: HTM
     section: [number, number][] = []) {
     redraw = () => render(built, result, frameIndex, quantity, dry, language, theme, false, points, section);
     if (overlayResult !== result) {
-      overlay?.destroy(); overlay = undefined; overlayResult = result;
+      overlay?.destroy(); overlay = undefined; vectors?.remove(); vectors = undefined; overlayResult = result;
     }
     overlayDraw = () => {};
     overlay?.hide();
+    if (vectors) vectors.style.display = 'none';
     map.dataset.depthRenderer = 'bitmap';
     const layers: Layer[] = [];
     const t = viewerStrings[language];
@@ -112,16 +115,36 @@ export function createMap(map: HTMLDivElement, legend: HTMLElement, caption: HTM
         const rampName = quantity === 'depth' || quantity === 'maxDepth' ? 'rain' : 'debris';
         if (quantity === 'depth' && result.gpuDepth && result.gpuDepth.device !== lostDevice) {
           try {
-            overlay ??= new GpuDepthOverlay(result.gpuDepth.device, map, terrain.active, () => {
+            overlay ??= new GpuDepthOverlay(result.gpuDepth.device, map, terrain.active, (validationError) => {
+              if (validationError) map.dataset.depthOverlayError = validationError;
               lostDevice = result.gpuDepth?.device;
-              overlay?.destroy(); overlay = undefined; redraw();
+              overlay?.destroy(); overlay = undefined; vectors?.remove(); vectors = undefined; redraw();
             });
+            if (!vectors) {
+              vectors = document.createElement('canvas'); vectors.className = 'gpu-vector-overlay';
+              vectors.setAttribute('aria-hidden', 'true'); map.append(vectors);
+            }
+            const vectorCanvas = vectors;
             const selected = overlay;
             const gpuFrame = result.gpuDepth.frames[frameIndex];
             const stops = dataRamp('rain');
             overlayDraw = () => {
               const viewport = deck.getViewports()[0];
-              if (viewport) selected.draw(gpuFrame, bounds, p => viewport.project(p), grid.nx, grid.ny, max, dry, stops);
+              if (viewport) {
+                selected.draw(gpuFrame, bounds, p => viewport.project(p), grid.nx, grid.ny, max, dry, stops);
+                const width = map.clientWidth, height = map.clientHeight, dpr = window.devicePixelRatio || 1;
+                vectorCanvas.width = Math.round(width * dpr); vectorCanvas.height = Math.round(height * dpr);
+                const ctx = vectorCanvas.getContext('2d');
+                if (ctx) {
+                  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                  drawVectorOverlay(ctx, width, height, p => viewport.project(p), {
+                    catchment: built.scenario.terrain.catchment.coordinates as [number, number][][],
+                    outlet: cellCentre(terrain, built.outlet.index % grid.nx, Math.floor(built.outlet.index / grid.nx)),
+                    points, section, colours: { text: themeColour('text'), water: themeColour('water'), casing: themeColour('casing') },
+                  });
+                  vectorCanvas.style.display = '';
+                }
+              }
             };
             map.dataset.depthRenderer = 'gpu';
           } catch (error) {
@@ -156,31 +179,31 @@ export function createMap(map: HTMLDivElement, legend: HTMLElement, caption: HTM
       layers.push(new PathLayer({ id: 'catchment',
         data: built.scenario.terrain.catchment.coordinates.map(path => ({ path })),
         getPath: d => d.path as [number, number][], getColor: [...themeColour('text'), 204],
-        getWidth: 2, widthUnits: 'pixels' }));
+        getWidth: vectorStyle.pathWidth, widthUnits: 'pixels' }));
       const k = built.outlet.index;
       layers.push(new ScatterplotLayer({ id: 'outlet',
         data: [{ position: cellCentre(terrain, k % grid.nx, Math.floor(k / grid.nx)) }],
-        getPosition: d => d.position, getRadius: 5, radiusUnits: 'pixels',
+        getPosition: d => d.position, getRadius: vectorStyle.outletRadius, radiusUnits: 'pixels',
         getFillColor: themeColour('water'), stroked: true, getLineColor: themeColour('casing'),
-        lineWidthMinPixels: 2 }));
+        lineWidthMinPixels: vectorStyle.markerWidth }));
     }
     if (points.length) {
       const data = points.map((position, i) => ({ position, label: String(i + 1) }));
       layers.push(new ScatterplotLayer({ id: 'points', data, getPosition: d => d.position,
-        getRadius: 10, radiusUnits: 'pixels', getFillColor: themeColour('casing'),
-        stroked: true, getLineColor: themeColour('text'), lineWidthMinPixels: 2 }));
+        getRadius: vectorStyle.pointRadius, radiusUnits: 'pixels', getFillColor: themeColour('casing'),
+        stroked: true, getLineColor: themeColour('text'), lineWidthMinPixels: vectorStyle.markerWidth }));
       layers.push(new TextLayer({ id: 'point-labels', data, getPosition: d => d.position,
-        getText: d => d.label, getColor: themeColour('text'), getSize: 12 }));
+        getText: d => d.label, getColor: themeColour('text'), getSize: vectorStyle.labelSize }));
     }
     if (section.length) {
       layers.push(new ScatterplotLayer({ id: 'section-endpoints', data: section,
-        getPosition: d => d, getRadius: 5, radiusUnits: 'pixels', getFillColor: themeColour('text') }));
+        getPosition: d => d, getRadius: vectorStyle.sectionRadius, radiusUnits: 'pixels', getFillColor: themeColour('text') }));
       if (section.length === 2) layers.push(new PathLayer({ id: 'section', data: [section],
-        getPath: d => d, getColor: themeColour('text'), getWidth: 2, widthUnits: 'pixels' }));
+        getPath: d => d, getColor: themeColour('text'), getWidth: vectorStyle.pathWidth, widthUnits: 'pixels' }));
     }
     map.dataset.deckLayers = layers.filter(l => l.id !== 'basemap').map(l => l.id).join(' ');
     deck.setProps({ layers });
     overlayDraw();
   }
-  return Object.assign(render, { destroy: () => { resizeObserver.disconnect(); overlay?.destroy(); deck.finalize(); } });
+  return Object.assign(render, { destroy: () => { resizeObserver.disconnect(); overlay?.destroy(); vectors?.remove(); deck.finalize(); } });
 }
