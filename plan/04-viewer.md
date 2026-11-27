@@ -382,3 +382,7 @@ including the two left out by decision.
   and now also triggers on `fm/fase-4-**`. Evidence:
   `tests/scenario-sensitivity.test.ts` RED then GREEN; scenario tests,
   lint, typecheck green. No real-data run locally (heat).
+- L24 (2026-11-27): CI runs 45899608247, 45900196271 and 45900717990
+  timed out (5 min × 3) in the viewer e2e: the quantity button is named
+  "Calado máximo (m)", so the L19 fix (`exact: true` on "Calado máximo")
+  never matched. Selector now uses the full name.

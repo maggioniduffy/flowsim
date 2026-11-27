@@ -19,7 +19,7 @@ test('viewer runs the demo and translates its provenance', async ({ page }) => {
   await page.getByTestId('replay-play').click();
   await expect.poll(async () => Number(await map.getAttribute('data-frame-time'))).toBeGreaterThan(0);
   await page.getByTestId('replay-play').click();
-  await page.getByRole('button', { name: 'Calado máximo', exact: true }).click();
+  await page.getByRole('button', { name: 'Calado máximo (m)', exact: true }).click();
   await expect(map).toHaveAttribute('data-quantity', 'maxDepth');
   await expect(page.locator('.map-legend')).toContainText('envolvente');
   await page.getByRole('button', { name: 'Tiempo del calado máximo' }).click();
@@ -137,7 +137,7 @@ test('GPU depth overlay renders the demo', async ({ page }) => {
   await expect(overlay).toHaveCount(1);
   const pixels = await overlay.evaluate(canvas => (canvas as HTMLCanvasElement & { probeDepth: () => Promise<number> }).probeDepth());
   expect(pixels).toBeGreaterThan(0);
-  await page.getByRole('button', { name: 'Calado máximo', exact: true }).click();
+  await page.getByRole('button', { name: 'Calado máximo (m)', exact: true }).click();
   await expect(map).toHaveAttribute('data-depth-renderer', 'bitmap');
   expect(errors.filter(error => /webgpu|validation/i.test(error))).toEqual([]);
 });
