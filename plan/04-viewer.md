@@ -386,3 +386,12 @@ including the two left out by decision.
   timed out (5 min × 3) in the viewer e2e: the quantity button is named
   "Calado máximo (m)", so the L19 fix (`exact: true` on "Calado máximo")
   never matched. Selector now uses the full name.
+- L25 (2026-11-27): GPU overlay e2e on CI. With lifecycle logging
+  (a5bd291, 757eb56) the run shows backend GPU, no construction error, then
+  "WebGL: CONTEXT_LOST_WEBGL" and the overlay's device lost with reason
+  "destroyed", after which the viewer falls back to the bitmap. No code in
+  the repo destroys the device; reading: presenting a WebGPU canvas next to
+  deck.gl's WebGL canvas resets the GPU process in headless Chrome with
+  SwiftShader. The parity e2e (GPU depth frame = CPU frame of the same run)
+  passes. The user's Chrome on Linux exposes no WebGPU adapter by default;
+  the user is enabling the flags so the overlay can be checked on hardware.
