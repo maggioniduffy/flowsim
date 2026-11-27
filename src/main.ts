@@ -13,6 +13,7 @@ const app = root;
 const base = import.meta.env.BASE_URL;
 const isViewer = location.pathname.replace(/\/$/, "") === `${base}viewer`;
 const isVerification = location.pathname.replace(/\/$/, "") === `${base}verification`;
+if (isViewer) document.body.classList.add("viewer-route");
 const themePreference = matchMedia("(prefers-color-scheme: dark)");
 let manualTheme: "light" | "dark" | undefined;
 let language: Language = initialLanguage(location.search);
