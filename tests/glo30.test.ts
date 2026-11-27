@@ -27,3 +27,8 @@ describe("GLO-30", () => {
     await expect(readGlo30({ west: 0, south: 0, east: 1, north: 1 }, "https://proxy", { signal: controller.signal })).rejects.toMatchObject({ name: "AbortError" });
   });
 });
+
+it("reports a proxy rejection instead of treating it as ocean", async () => {
+  await expect(readGlo30({ west: 0, south: 0, east: 0.001, north: 0.001 }, "https://proxy",
+    { fetchHead: async () => new Response("Invalid tile path", { status: 400 }) })).rejects.toThrow("GLO-30 tile N00_00_E000_00: HTTP 400");
+});
