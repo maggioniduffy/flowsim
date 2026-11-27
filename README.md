@@ -121,7 +121,7 @@ in m/s, and forcing timestamps in seconds since the start of the run.
 
 ## Viewer
 
-When WebGPU is available, saved depth frames stay on the GPU and a transparent WebGPU canvas draws them over the map. Other quantities and CPU runs use the bitmap renderer; the viewer also falls back to it if the GPU device is lost. CPU frame copies remain available for charts and sections, and GPU depth frames count toward the frame memory budget.
+When WebGPU is available, saved depth frames stay on the GPU and a transparent WebGPU canvas draws them over the map. Other quantities and CPU runs use the bitmap renderer; the viewer also falls back to it if the GPU device is lost or the overlay shader fails validation. Catchment, outlet, points and cross-section are drawn above the GPU overlay on a 2D canvas. CPU frame copies remain available for charts and sections, and GPU depth frames count toward the frame memory budget.
 
 `npm run dev` and open `/viewer` (Spanish by default, `?lang=en` for
 English). "Ejecutar demo" builds a synthetic valley in the browser (caso

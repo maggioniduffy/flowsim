@@ -204,7 +204,7 @@ fetch not done by decision; `image-size` advisory via deck.gl geo-layers
 
 ## Pendientes (2026-11-25)
 
-State: **en curso**. The user asked to close every open item above,
+State: **completa** (2026-11-27, see L31). The user asked to close every open item above,
 including the two left out by decision.
 
 ### Specs
@@ -229,8 +229,8 @@ including the two left out by decision.
 | 8 | Catchment and Manning periods | P5 | Codex | done | see L13 |
 | 9 | Viewer chunk and advisory | P4 | Codex | done | see L15 |
 | 10 | Time of max | P3 | Codex | done | see L17, L19 |
-| 11 | GLO-30 in the browser | P1 | DeepSeek research, Codex | done, proxy review pending | see L18–L20 |
-| 12 | Depth from the GPU buffer | P2 | DeepSeek spike, Codex, Opus | done; drawing unverified on hardware | see L22, L25–L27 |
+| 11 | GLO-30 in the browser | P1 | DeepSeek research, Codex | done; independent review fixed (L31) | see L18–L20, L31 |
+| 12 | Depth from the GPU buffer | P2 | DeepSeek spike, Codex, Opus | done; drawing unverified on hardware | see L22, L25–L27, L31 |
 | 13 | CPU/GPU drift | P6 | DeepSeek (diagnosis), Codex (CI diagnostic), Opus decides | done: no defect, long-run tolerance documented | see L21, L28–L30 |
 
 ### Log
@@ -450,3 +450,22 @@ including the two left out by decision.
   |Δh| must not exceed that ensemble's; volume |ΔV| / rain ≤ 1e-4. The
   phase 1 tolerance (1e-4) stays for the verification cases. Evidence for
   neuquen-glo30-test only; other sites **sin verificar** until run.
+- L31 (2026-11-27, close): DeepSeek's independent review of the proxy
+  and the overlay looped for 33 min without a verdict and was stopped; the
+  user asked to redo it with Haiku ("corre con haiku si hay que rehacer").
+  Haiku found: proxy forwarded all upstream headers (x-amz-*; S3 sends no
+  ACAO to foreign origins, checked with curl) and answered 404 to rejected
+  paths, which the reader takes as sea tiles (a wrong VITE_DEM_PROXY_URL
+  would give an all-zero DEM); async WGSL/pipeline validation errors did
+  not reach the bitmap fallback; the WebGPU canvas hid catchment, outlet,
+  points and section. Fixed in 614b6dd (header allow-list, 400 for
+  rejected paths; S3 answers 404 for absent tiles, checked with curl) and
+  394315f (error scopes → fallback with data-depth-overlay-error; device
+  loss leaves it unset; 2D vector canvas above the overlay). A second
+  Haiku verification confirmed the fixes and found the vector features
+  drawn twice on the GPU path; fixed by skipping those deck layers there,
+  clearing a stale overlay error on a new result and scoping the draw
+  submission. CI run 46035206547 green (231 unit, 18 e2e). Phase 4
+  pendientes P1–P6 closed; open: overlay drawing **sin verificar en
+  hardware** (L27), long-run tolerance evidenced only for
+  neuquen-glo30-test (L30).
