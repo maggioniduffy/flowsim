@@ -21,9 +21,9 @@ Objective: let students do the UNC hydrology practical (1D steady gradually-vari
 | T0 | S1 | delegated: Codex Sol (role override), parallel with T1 | completa (RED 7 fails → GREEN 14/14 focused; typecheck, eslint) | 1a5b1da |
 | T1 | S2 | delegated: Codex Sol (role override), parallel with T0 | completa (RED 28+1 → GREEN 29/29 focused; typecheck, eslint) | see L10 |
 | T2 | S3 | delegated: Codex Sol | completa (RED 23 + 2 regressions → GREEN 26/26 focused; typecheck, eslint) | see git log |
-| T3 | S4 | delegated: Codex Sol (one worker with T4: dependent); Astra numerical review | en curso | — |
-| T4 | S5 | delegated: Codex Sol (with T3); Astra numerical review | en curso | — |
-| T5 | S6 | delegated: Codex Sol | pendiente | — |
+| T3 | S4 | delegated: Codex Sol (one worker with T4: dependent); Astra numerical review | completa (RED 18 → GREEN; review fixes RED→GREEN 22/22) | see git log |
+| T4 | S5 | delegated: Codex Sol (with T3); Astra numerical review | completa (RED 6 → GREEN; review fixes 8/8) | see git log |
+| T5 | S6 | delegated: Codex Sol (parallel with Astra review of T3+T4, disjoint files) | en curso | — |
 | T6 | S7 | delegated: Codex Sol | pendiente | — |
 | T7 | S8 | delegated: Codex Sol | pendiente | — |
 
@@ -40,3 +40,6 @@ Objective: let students do the UNC hydrology practical (1D steady gradually-vari
 - L9 (2026-11-27) User: "Todo es para uso publico, lo hecho hasta hoy tambien". Checked tracked files outside plan/ and odd/: no course-specific wording. Open point raised to user: the catalogue publishes values from an unpublished student report (permission to redistribute not confirmed).
 - L10 T1 reviewed by Opus (area/perimeter clipping, pressure moment, conveyance split, alpha/beta, channel Froude). Limitation: interpolation needs equal point and roughness counts. Committed as PR2 slice start.
 - L11 (2026-11-27) User on redistributing the unpublished report values: "Me lo permiten". Option 1 kept: catalogue stays with the citation; open point from L9 closed.
+- L12 T3+T4 worker: RED 18 + 6 → GREEN 18/18 profile, 6/6 jump; npm test 358/358 (47 files); typecheck, eslint. Uncommitted pending Astra numerical review.
+- L13 Astra review (ctx_df30e9ba489e): S4 and S5 pass with fixes. (1) high: subcritical admissibility by global energy minimum, wrong branch on compound sections (profile.ts:204,333; jump.ts:66); (2) high: mixed solver throws on mild-to-steep with normal boundaries instead of marching from the control (jump.ts:172); (3) medium: endpoint exact force match discarded (jump.ts:90). Repros /tmp/tmp.Z51SeqZv1V. Fixes sent to the T3+T4 worker.
+- L14 Review fixes landed (new controlled mixed status). Seam check by Opus: typecheck OK, lint OK, npm test 50 files 390/390.
