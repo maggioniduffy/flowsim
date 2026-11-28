@@ -2,6 +2,8 @@
 
 Phase index. States: `pendiente` (not started), `en curso` (in progress),
 `completa` (done and green), `bloqueada` (blocked; reason in phase file).
+A `completa` phase may list open verification gates in parentheses: the
+implementation and CI are green, but those checks still need evidence.
 
 | # | Phase | State | File |
 |---|-------|-------|------|
@@ -9,7 +11,7 @@ Phase index. States: `pendiente` (not started), `en curso` (in progress),
 | 1 | Solver: FV 2D shallow water, HLLC, hydrostatic reconstruction, wet/dry, Manning, CFL, rain, BCs (CPU + GPU) | completa | [plan/01-solver.md](plan/01-solver.md) |
 | 2 | Verification gate: analytic cases + mass conservation, report and page | completa | [plan/02-verification.md](plan/02-verification.md) |
 | 3 | Terrain and scenario: GeoTIFF / GLO-30, catchment clip, Manning map, hyetograph | completa | [plan/03-terrain-scenario.md](plan/03-terrain-scenario.md) |
-| 4 | Viewer: animated depth/velocity, max envelope, time series, cross-sections | completa | [plan/04-viewer.md](plan/04-viewer.md) |
+| 4 | Viewer: animated depth/velocity, max envelope, time series, cross-sections | completa (implementación; abiertas: overlay GPU **sin verificar en hardware**, tolerancia de corrida larga sólo con neuquen-glo30-test — ver log del plan 04) | [plan/04-viewer.md](plan/04-viewer.md) |
 | 5 | Integration contract: npm core package + JSON scenario/result for clima-ideas | pendiente (phase 2 passed) | [plan/05-integration.md](plan/05-integration.md) |
 
 ## Decisions (2026-11-23)
