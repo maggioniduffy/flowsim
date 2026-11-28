@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { field } from "../src/ui/channel/controls";
+import { choice, field } from "../src/ui/channel/controls";
 import { channelProfileChart } from "../src/ui/channel/profile-chart";
 import { stationFlagLabels } from "../src/ui/channel/profile-view";
-import { niceTicks } from "../src/ui/channel/axis";
+import { niceTicks } from "../src/ui/plot/axis";
 import { channelIssues, channelStrings, dictionaries } from "../src/ui/i18n";
 
 describe("channel localization", () => {
@@ -78,6 +78,10 @@ describe("channel control and legend markup", () => {
   class MockElement {
     children: MockElement[] = [];
     className = "";
+    id = "";
+    htmlFor = "";
+    textContent = "";
+    dataset: Record<string, string> = {};
     attributes: Record<string, string> = {};
     style = { setProperty() {} };
     constructor(readonly tag: string) {}
@@ -100,8 +104,21 @@ describe("channel control and legend markup", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it("leaves number fields in the control font", () => {
-    const label = field("Reach length", "100", () => {}) as unknown as MockElement;
+    const label = field("Reach length", "100", () => {}, "number", "reach-length") as unknown as MockElement;
     expect(descendants(label, "input")[0].className).not.toContain("num");
+  });
+
+  it("associates the select with only its visible label text", () => {
+    const field = choice("Régimen", "subcritical", [
+      ["subcritical", "Subcrítico"], ["mixed", "Mixto"],
+    ], () => {}, "regime") as unknown as MockElement;
+    const select = descendants(field, "select")[0];
+    const label = descendants(field, "label")[0];
+    expect(select.id).toBe("channel-regime");
+    expect(label.htmlFor).toBe(select.id);
+    expect(label.textContent).toBe("Régimen");
+    expect(descendants(label, "select")).toHaveLength(0);
+    expect(descendants(label, "option")).toHaveLength(0);
   });
 
   it("uses the same mark classes on the critical and energy legend strokes", () => {
@@ -112,6 +129,9 @@ describe("channel control and legend markup", () => {
         { name: "Energy", values: [[0, 2], [1, 2]], style: "surface" },
       ],
     }) as unknown as MockElement;
+    const spans = descendants(chart, "span");
+    expect(spans.filter(({ className }) => className.split(" ").includes("channel-axis-title"))).toHaveLength(2);
+    expect(spans.some(({ className }) => className.split(" ").includes("channel-tick"))).toBe(true);
     const swatches = descendants(chart, "figcaption").flatMap((caption) => descendants(caption, "line"));
     expect(swatches.map(({ attributes }) => attributes.class)).toEqual(["max", "surface"]);
     expect(descendants(chart, "polyline").map(({ attributes }) => attributes.class)).toEqual(["max", "surface"]);

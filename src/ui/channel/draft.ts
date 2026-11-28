@@ -1,6 +1,6 @@
 import type { ChannelCase, FrictionMethod, ProfileBoundary } from "../../channel";
 
-type BoundaryDraft = { kind: ProfileBoundary["kind"] | ""; stage: string; slope: string };
+type BoundaryDraft = { implicit?: boolean; kind: ProfileBoundary["kind"] | ""; stage: string; slope: string };
 type PointDraft = { s: string; z: string };
 type RoughnessDraft = { start: string; end: string; n: string };
 type ReachDraft = { length: string; slope: string };
@@ -57,7 +57,7 @@ export function channelDraft(channelCase?: ChannelCase): ChannelDraft {
     bed: "reaches", surveyDatum: true, upstreamInvert: "", reaches: [{ length: "", slope: "" }],
     firstElevation: "", stations: [{ length: "", elevation: "" }], spacing: "",
     discharges: [{ value: "" }], regime: "subcritical", upstream: boundaryDraft(),
-    downstream: { ...boundaryDraft(), kind: "stage" },
+    downstream: { ...boundaryDraft(), kind: "stage", implicit: true },
     friction: "", contraction: "", expansion: "",
   };
   if (!channelCase) return draft;

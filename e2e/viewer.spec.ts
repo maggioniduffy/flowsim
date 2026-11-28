@@ -19,14 +19,14 @@ test('viewer runs the demo and translates its provenance', async ({ page }) => {
   await page.getByTestId('replay-play').click();
   await expect.poll(async () => Number(await map.getAttribute('data-frame-time'))).toBeGreaterThan(0);
   await page.getByTestId('replay-play').click();
-  await page.getByRole('button', { name: 'Calado máximo (m)', exact: true }).click();
+  await page.getByRole('button', { name: 'Tirante máximo (m)', exact: true }).click();
   await expect(map).toHaveAttribute('data-quantity', 'maxDepth');
   await expect(page.locator('.map-legend')).toContainText('envolvente');
-  await page.getByRole('button', { name: 'Tiempo del calado máximo' }).click();
+  await page.getByRole('button', { name: 'Tiempo del tirante máximo' }).click();
   await expect(map).toHaveAttribute('data-quantity', 'timeOfMax');
   await expect(page.locator('.map-legend')).toContainText('min');
-  await expect(page.locator('.map-legend')).toContainText('sólo celdas con calado máximo ≥ 1 cm');
-  await expect(page.locator('.map-legend .provenance-summary')).toContainText('caso sintético');
+  await expect(page.locator('.map-legend')).toContainText('sólo celdas con tirante máximo ≥ 1 cm');
+  await expect(page.locator('.map-legend .provenance-summary')).toContainText('Caso sintético');
   await expect(page.locator('.map-legend details > summary')).toHaveText('Fuentes y período');
   await range.fill('2');
   const beforeKey = Number(await map.getAttribute('data-frame-time'));
@@ -37,10 +37,11 @@ test('viewer runs the demo and translates its provenance', async ({ page }) => {
   const canvas = map.locator('canvas:not(.gpu-depth-overlay)');
   const box = (await canvas.boundingBox())!;
   await canvas.click({ position: { x: box.width / 2, y: box.height / 2 } });
-  const depth = page.getByRole('img', { name: /Calado/ });
+  const depth = page.getByRole('img', { name: /Tirante/ });
   await expect(depth).toBeVisible({ timeout: 30000 });
   await expect(depth.locator('polyline')).not.toHaveCount(0);
-  await expect(page.locator('.point-card')).toContainText(/Tiempo del calado máximo: (\d{2}:\d{2}|—)/);
+  await expect(page.locator('.point-envelope dt').last()).toHaveText('Tiempo del tirante máximo');
+  await expect(page.locator('.point-envelope dd').last()).toHaveText(/^(\d{2}:\d{2}|—)$/);
   await canvas.click({ position: { x: 20, y: box.height / 2 } });
   await expect(page.getByRole('status').filter({ hasText: 'Fuera de la cuenca' })).toBeVisible();
   await page.getByRole('button', { name: 'Sección', exact: true }).click();
@@ -51,7 +52,7 @@ test('viewer runs the demo and translates its provenance', async ({ page }) => {
   const section = page.getByRole('img', { name: /Sección transversal/ });
   await expect(section).toBeVisible();
   await expect(section).toHaveAttribute('aria-label', /Lecho.*Superficie del agua.*Superficie máxima/);
-  await expect(page.getByRole('img', { name: /Calado a lo largo de la sección/ })).toBeVisible();
+  await expect(page.getByRole('img', { name: /Tirante a lo largo de la sección/ })).toBeVisible();
   const sectionCaption = section.locator('..').locator('.section-caption');
   const oldCaption = await sectionCaption.textContent();
   await range.focus();
@@ -60,7 +61,7 @@ test('viewer runs the demo and translates its provenance', async ({ page }) => {
   await expect(range).toBeFocused();
   const noPageScroll = () => page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1);
   expect(await noPageScroll()).toBe(true);
-  await expect(page.getByTestId('viewer-source')).toContainText('caso sintético');
+  await expect(page.getByTestId('viewer-source')).toContainText('Caso sintético');
   await page.getByTestId('tab-provenance').click();
   await expect(page.getByTestId('provenance')).toContainText('caso sintético');
   await expect(page.getByTestId('provenance')).toContainText('sin verificar');
@@ -256,6 +257,6 @@ test('GPU depth overlay renders the demo or falls back to the bitmap', async ({ 
   if (renderer === 'bitmap') {
     test.info().annotations.push({ type: 'fallback', description: 'WebGPU canvas presentation unavailable; bitmap used' });
   }
-  await page.getByRole('button', { name: 'Calado máximo (m)', exact: true }).click();
+  await page.getByRole('button', { name: 'Tirante máximo (m)', exact: true }).click();
   await expect(map).toHaveAttribute('data-depth-renderer', 'bitmap');
 });

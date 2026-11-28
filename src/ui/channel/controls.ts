@@ -1,6 +1,4 @@
-import type { ChannelIssue } from "../../results/channel-controller";
 import { element } from "../dom";
-import { channelIssues, type Language } from "../i18n";
 
 export function button(text: string, action?: () => void, primary = false): HTMLButtonElement {
   const node = element("button", text, primary ? "pill primary" : "pill");
@@ -21,32 +19,36 @@ export function group(label: string, ...children: HTMLElement[]): HTMLFieldSetEl
   return node;
 }
 
-export function labelled<T extends HTMLElement>(text: string, node: T): HTMLLabelElement {
-  const label = element("label", undefined, "channel-field");
-  label.append(element("span", text), node);
-  return label;
+export function labelled(
+  text: string, control: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement, key: string,
+): HTMLDivElement {
+  control.id = `channel-${key}`;
+  control.dataset.channelFocus = key;
+  const label = element("label", text);
+  label.htmlFor = control.id;
+  const wrapper = element("div", undefined, "channel-field");
+  wrapper.append(label, control);
+  return wrapper;
 }
 
 export function field(
   text: string, value: string, onChange: (value: string) => void,
-  kind: "number" | "text" | "textarea" = "number", key?: string,
-): HTMLLabelElement {
+  kind: "number" | "text" | "textarea", key: string,
+): HTMLDivElement {
   const input = kind === "textarea" ? element("textarea") : element("input");
   if (input instanceof HTMLInputElement) {
     input.type = kind === "number" ? kind : "text";
     if (kind === "number") input.step = "any";
   } else input.rows = 2;
   input.value = value;
-  if (key) input.dataset.channelFocus = key;
   input.addEventListener("input", () => onChange(input.value));
-  return labelled(text, input);
+  return labelled(text, input, key);
 }
 
 export function choice<T extends string>(
-  text: string, value: T, options: ReadonlyArray<readonly [T, string]>, onChange: (value: T) => void, key?: string,
-): HTMLLabelElement {
+  text: string, value: T, options: ReadonlyArray<readonly [T, string]>, onChange: (value: T) => void, key: string,
+): HTMLDivElement {
   const select = element("select");
-  if (key) select.dataset.channelFocus = key;
   for (const [id, name] of options) {
     const option = element("option", name);
     option.value = id;
@@ -54,13 +56,7 @@ export function choice<T extends string>(
   }
   select.value = value;
   select.addEventListener("change", () => onChange(select.value as T));
-  return labelled(text, select);
-}
-
-export function issueMessage({ code, path }: ChannelIssue, language: Language): HTMLSpanElement {
-  const message = element("span", channelIssues[language][code]);
-  message.append(" ", element("code", path, "num"));
-  return message;
+  return labelled(text, select, key);
 }
 
 export function download(file: { name: string; content: string }, mime: string): void {

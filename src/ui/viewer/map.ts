@@ -63,9 +63,9 @@ export function createMap(map: HTMLDivElement, legend: HTMLElement, caption: HTM
     if (layer) redraw();
   });
   function render(built: BuiltScenario | undefined, result: RunResult | undefined, frameIndex: number,
-    quantity: Quantity, dry: number, language: Language, theme: Theme, fit = false, points: [number, number][] = [],
+    quantity: Quantity, dry: number, language: Language, theme: Theme, demo: boolean, fit = false, points: [number, number][] = [],
     section: [number, number][] = []) {
-    redraw = () => render(built, result, frameIndex, quantity, dry, language, theme, false, points, section);
+    redraw = () => render(built, result, frameIndex, quantity, dry, language, theme, demo, false, points, section);
     if (overlayResult !== result) {
       overlay?.destroy(); overlay = undefined; vectors?.remove(); vectors = undefined; overlayResult = result;
       delete map.dataset.depthOverlayError;
@@ -170,7 +170,7 @@ export function createMap(map: HTMLDivElement, legend: HTMLElement, caption: HTM
         const timeText = quantity.startsWith('max') || quantity === 'timeOfMax' ? `${t.envelope} 0–${formatTime(result.times.at(-1)!)}`
           : formatTime(time);
         legend.append(element('strong', quantity === 'timeOfMax' ? `${t[quantity]} (${t.minutes})` : t[quantity]), bar, ticks,
-          element('p', timeText, 'num'), element('p', provenanceSummary(built, t), 'provenance-summary'), provenanceDetails(built, t));
+          element('p', timeText, 'num'), element('p', provenanceSummary(built, t, demo), 'provenance-summary'), provenanceDetails(built, t));
         if (quantity === 'timeOfMax') legend.append(element('p', t.timeOfMaxNote));
         map.dataset.frameTime = String(time);
       }

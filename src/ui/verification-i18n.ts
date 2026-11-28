@@ -32,7 +32,7 @@ export const verificationStrings = {
     numeric: "Numérico",
     position: "Posición x",
     time: "Tiempo",
-    h: "Calado",
+    h: "Tirante",
     volume: "Volumen",
     cases: {
       lake: { short: "Lago", name: "Lago en reposo" },
@@ -42,9 +42,9 @@ export const verificationStrings = {
       rain: { short: "Lluvia", name: "Conservación de masa con lluvia" },
     },
     metricNames: {
-      "surface-error": "Residuo máximo de superficie y calado",
+      "surface-error": "Residuo máximo de superficie y tirante",
       discharge: "Caudal unitario máximo",
-      "depth-l1": "Error L1 relativo de calado",
+      "depth-l1": "Error L1 relativo de tirante",
       "shock-position": "Error de posición del frente de choque",
       "velocity-l1": "Error L1 relativo de velocidad",
       "mass-error": "Error relativo de volumen",

@@ -1,12 +1,13 @@
 import type { ChannelCase } from "../../channel";
 import {
-  createChannelController, type ChannelRunState, type ChannelSolveOutcome,
+  createChannelController, type ChannelIssue, type ChannelRunState, type ChannelSolveOutcome,
 } from "../../results/channel-controller";
 import { element } from "../dom";
 import { channelStrings, dictionaries, type Language } from "../i18n";
-import { button, choice, download, field, grid, issueMessage } from "./controls";
+import { button, choice, download, field, grid } from "./controls";
 import { channelDraft, channelInput, numberValue } from "./draft";
 import { channelEditor } from "./editor";
+import { clearFieldIssue, issueMessage, markFieldIssue } from "./form-errors";
 import { profileView, worksheetTable } from "./profile-view";
 
 function solveInWorker(channelCase: ChannelCase, signal: AbortSignal): Promise<ChannelSolveOutcome> {
@@ -48,6 +49,8 @@ export function mountChannel(initialLanguage: Language) {
   let draft = channelDraft();
   let advancedOpen = false;
   let revision = 0;
+  let loadingCase = false;
+  let draftIssue: ChannelIssue | undefined;
   const settings = { bedSlope: "", startDepth: "", endDepth: "", steps: "" };
   let worksheet: ReturnType<typeof controller.worksheet> | undefined;
 
@@ -104,7 +107,10 @@ export function mountChannel(initialLanguage: Language) {
       return;
     }
     if (pending !== revision) return;
+    // Invalid imported data belongs to the file, independently of the current editor.
+    loadingCase = true;
     const channelCase = controller.load(text);
+    loadingCase = false;
     if (channelCase) {
       draft = channelDraft(channelCase);
       drawEditor("name");
@@ -146,7 +152,7 @@ export function mountChannel(initialLanguage: Language) {
             worksheet = undefined;
             drawWorksheet();
           }
-        }))),
+        }, "number", `worksheet-${key}`))),
       button(t.calculateWorksheet, undefined, true), announce, body);
     drawWorksheet();
     return form;
@@ -176,7 +182,7 @@ export function mountChannel(initialLanguage: Language) {
       (value) => {
         controller.select(Number(value));
         results.querySelector("select")?.focus();
-      });
+      }, "results-discharge");
     picker.classList.add("channel-discharge-picker");
     const csv = button(t.downloadCsv, () => {
       const file = controller.profileDownload(language);
@@ -190,6 +196,8 @@ export function mountChannel(initialLanguage: Language) {
 
   function drawState(state: ChannelRunState, revealError = false): void {
     const t = channelStrings[language];
+    clearFieldIssue(editor);
+    const invalid = draftIssue && markFieldIssue(editor, draftIssue, language);
     const message = state.phase === "error" ? issueMessage(state.issue, language)
       : state.phase === "running" ? t.running : state.phase === "done" ? t.done : "";
     if (message) status.replaceChildren(message);
@@ -199,7 +207,13 @@ export function mountChannel(initialLanguage: Language) {
     if (state.phase === "running") submit?.setAttribute("aria-disabled", "true");
     else submit?.removeAttribute("aria-disabled");
     drawResults(state);
-    if (revealError && state.phase === "error") status.scrollIntoView({ block: "nearest" });
+    if (invalid) {
+      const details = invalid.closest("details");
+      if (details) details.open = true;
+      if (revealError) invalid.focus();
+    } else if (revealError && state.phase === "error") {
+      status.scrollIntoView({ block: "nearest" });
+    }
   }
 
   function drawHeading(): void {
@@ -212,6 +226,7 @@ export function mountChannel(initialLanguage: Language) {
   drawEditor();
   controller.subscribe((state) => {
     worksheet = undefined;
+    draftIssue = state.phase === "error" && !loadingCase ? state.issue : undefined;
     drawState(state, true);
   });
 

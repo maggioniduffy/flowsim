@@ -5,7 +5,8 @@ import type { viewerStrings } from '../i18n';
 type Strings = (typeof viewerStrings)[keyof typeof viewerStrings];
 
 /** Summarize the scenario's recorded sources and periods. */
-export function provenanceSummary(built: BuiltScenario, t: Strings): string {
+export function provenanceSummary(built: BuiltScenario, t: Strings, demo = false): string {
+  if (demo) return t.demoProvenance;
   const entries = built.provenance.map(p => {
     let short = p.label;
     if (short.length > 40 || !short) {
@@ -21,6 +22,9 @@ export function provenanceSummary(built: BuiltScenario, t: Strings): string {
 export function provenanceDetails(built: BuiltScenario, t: Strings): HTMLDetailsElement {
   const details = element('details', undefined, 'provenance-details');
   details.append(element('summary', t.provenance));
-  for (const p of built.provenance) details.append(element('div', `${t[p.input]}: ${p.source} · ${p.period || t.missing}`));
+  for (const p of built.provenance) {
+    const label = p.label && !p.source.includes(p.label) ? `${p.label} · ` : '';
+    details.append(element('div', `${t[p.input]}: ${label}${p.source} · ${p.period || t.missing}`));
+  }
   return details;
 }
