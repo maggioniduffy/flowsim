@@ -168,6 +168,10 @@ Static assets on Cloudflare Workers, as in clima-ideas:
 (`npx wrangler deploy`) after building and agreeing on an account and project
 name. The name in the configuration is a proposal; deployment is not automatic.
 
+On Vercel, the Vite preset builds with `npm run build` and serves `dist/`.
+`vercel.json` rewrites every path that is not a static file to `index.html`,
+so `/viewer`, `/verification` and `/channel` load directly and on reload.
+
 ## Licence
 
 [Apache-2.0](LICENSE).
