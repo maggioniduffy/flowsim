@@ -169,8 +169,8 @@ When WebGPU is available, saved depth frames stay on the GPU and a transparent W
 English). "Ejecutar demo" builds a synthetic valley in the browser (caso
 sintético: generated terrain placed near Neuquén, Manning n sin verificar)
 and runs it on WebGPU, or on the CPU reference solver when WebGPU is not
-available. "Cargar escenario" takes a scenario JSON (format v0, see
-`src/scenario/schema.ts`) together with the rasters it names; files are
+available. "Cargar escenario" takes a scenario JSON (format v0 or v1, see
+`schemas/` and `src/scenario/schema.ts`) together with the rasters it names; files are
 matched by file name.
 
 After a run the map shows depth, velocity and the maximum envelopes (max
