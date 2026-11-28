@@ -31,3 +31,19 @@ export function createLogoMark(): SVGSVGElement {
   svg.append(tile, creamCurrent, yellowCurrent);
   return svg;
 }
+
+export function createLogoLockup(
+  title: string,
+  variant: "bar" | "home",
+): HTMLSpanElement {
+  const lockup = document.createElement("span");
+  lockup.className = `logo-lockup logo-lockup--${variant}`;
+  lockup.append(createLogoMark());
+
+  const wordmark = document.createElement("span");
+  wordmark.className = "logo-wordmark";
+  wordmark.textContent = title;
+  lockup.append(wordmark);
+
+  return lockup;
+}

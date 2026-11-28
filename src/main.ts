@@ -1,6 +1,6 @@
 import type { VerificationReport } from "../verification/types";
 import { element } from "./ui/dom";
-import { createLogoMark } from "./ui/logo";
+import { createLogoLockup } from "./ui/logo";
 import { loadVerificationReport, verificationReportView, type ReportSelection } from "./ui/verification";
 import { verificationStrings } from "./ui/verification-i18n";
 import "./ui/style.css";
@@ -30,7 +30,7 @@ function renderHome(): HTMLElement {
   const t = dictionaries[language];
   const home = element("main");
   const title = element("h1", undefined, "home-title");
-  title.append(createLogoMark(), element("span", t.title, "visually-hidden"));
+  title.append(createLogoLockup(t.title, "home"));
   home.append(title, element("p", t.notice, "notice"));
   const panel = element("section", undefined, "card");
   const message = element(
@@ -66,8 +66,7 @@ function render(): void {
   const activeControl = document.activeElement?.getAttribute("data-testid");
   const header = element("header", undefined, "topbar");
   const brand = element("a", undefined, "pill brand");
-  brand.setAttribute("aria-label", t.title);
-  brand.append(createLogoMark());
+  brand.append(createLogoLockup(t.title, "bar"));
   brand.href = `${base}?lang=${language}`;
   const actions = element("div", undefined, "topbar-actions");
   if (!isVerification) {

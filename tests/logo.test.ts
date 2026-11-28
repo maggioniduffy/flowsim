@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createLogoMark } from "../src/ui/logo";
+import { createLogoLockup, createLogoMark } from "../src/ui/logo";
 
 class SvgNodeStub {
   readonly attributes = new Map<string, string>();
   readonly children: SvgNodeStub[] = [];
+  textContent = "";
+  className = "";
 
   constructor(readonly localName: string) {}
 
@@ -40,5 +42,24 @@ describe("createLogoMark", () => {
       "path",
       "path",
     ]);
+  });
+});
+
+describe("createLogoLockup", () => {
+  it("includes the decorative mark and visible wordmark text", () => {
+    const createElementNS = vi.fn(
+      (_namespace: string, localName: string) => new SvgNodeStub(localName),
+    );
+    const createElement = vi.fn((localName: string) => new SvgNodeStub(localName));
+    vi.stubGlobal("document", { createElement, createElementNS });
+
+    const lockup = createLogoLockup("flowsim", "home") as unknown as SvgNodeStub;
+
+    expect(lockup.className).toBe("logo-lockup logo-lockup--home");
+    expect(lockup.children).toHaveLength(2);
+    expect(lockup.children[0].localName).toBe("svg");
+    expect(lockup.children[1].localName).toBe("span");
+    expect(lockup.children[1].className).toBe("logo-wordmark");
+    expect(lockup.children[1].textContent).toBe("flowsim");
   });
 });
