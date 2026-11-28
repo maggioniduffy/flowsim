@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "metadata": {
+    "solverVersion": "0.0.0",
+    "backend": "cpu",
+    "commit": "synthetic-example",
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "verificationReport": { "schemaVersion": 1, "commitSha": "synthetic-example" },
+    "snapshotIntervalS": 1,
+    "steps": 0,
+    "intervalGrown": false
+  },
+  "scenario": { "name": "Single dry synthetic cell", "sourceVersion": 0 },
+  "provenance": [
+    { "input": "terrain", "label": "Single dry cell", "source": "caso sintético", "period": "caso sintético", "verified": false }
+  ],
+  "grid": {
+    "nx": 1,
+    "ny": 1,
+    "dx": 10,
+    "dy": 10,
+    "crs": { "epsg": 32631, "zone": 31, "south": false },
+    "origin": { "easting": 500000, "northing": 0 }
+  },
+  "envelopes": {
+    "maxH": { "path": "envelopes/maxH.f32", "dtype": "float32", "byteOrder": "little", "shape": [1, 1], "units": "m" },
+    "maxSpeed": { "path": "envelopes/maxSpeed.f32", "dtype": "float32", "byteOrder": "little", "shape": [1, 1], "units": "m/s" },
+    "maxUnitQ": { "path": "envelopes/maxUnitQ.f32", "dtype": "float32", "byteOrder": "little", "shape": [1, 1], "units": "m2/s" },
+    "tMaxH": { "path": "envelopes/tMaxH.f32", "dtype": "float32", "byteOrder": "little", "shape": [1, 1], "units": "s" }
+  },
+  "snapshots": [
+    {
+      "time_s": 0,
+      "h": { "path": "snapshots/0000/h.f32", "dtype": "float32", "byteOrder": "little", "shape": [1, 1], "units": "m" },
+      "hu": { "path": "snapshots/0000/hu.f32", "dtype": "float32", "byteOrder": "little", "shape": [1, 1], "units": "m2/s" },
+      "hv": { "path": "snapshots/0000/hv.f32", "dtype": "float32", "byteOrder": "little", "shape": [1, 1], "units": "m2/s" }
+    }
+  ],
+  "points": [
+    { "id": "dry-cell", "lon": 3, "lat": 0, "series": [{ "time_s": 0, "depth_m": 0 }] }
+  ],
+  "verificationStatus": "sin verificar para sitios reales",
+  "sources": { "source": "caso sintético", "period": "caso sintético" }
+}

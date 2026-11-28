@@ -1,0 +1,179 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/maggioniduffy/flowsim/schemas/result.v1.schema.json",
+  "title": "Flowsim result v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "metadata", "scenario", "provenance", "grid", "envelopes", "snapshots", "points", "verificationStatus", "sources"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["solverVersion", "backend", "commit", "createdAt", "verificationReport", "snapshotIntervalS", "steps", "intervalGrown"],
+      "properties": {
+        "solverVersion": { "$ref": "#/$defs/nonblank" },
+        "backend": { "enum": ["cpu", "gpu"] },
+        "commit": { "$ref": "#/$defs/nonblank" },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$"
+        },
+        "verificationReport": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["schemaVersion", "commitSha"],
+          "properties": {
+            "schemaVersion": { "const": 1 },
+            "commitSha": { "$ref": "#/$defs/nonblank" }
+          }
+        },
+        "snapshotIntervalS": { "type": "number", "exclusiveMinimum": 0 },
+        "steps": { "type": "integer", "minimum": 0 },
+        "intervalGrown": { "type": "boolean" }
+      }
+    },
+    "scenario": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "sourceVersion"],
+      "properties": {
+        "name": { "type": "string" },
+        "sourceVersion": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "provenance": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["input", "label", "source", "period", "verified"],
+        "properties": {
+          "input": { "type": "string" },
+          "label": { "type": "string" },
+          "source": { "type": "string" },
+          "period": { "type": "string" },
+          "verified": { "type": "boolean" },
+          "missingTiles": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "grid": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["nx", "ny", "dx", "dy", "crs", "origin"],
+      "properties": {
+        "nx": { "$ref": "#/$defs/gridDimension" },
+        "ny": { "$ref": "#/$defs/gridDimension" },
+        "dx": { "type": "number", "exclusiveMinimum": 0 },
+        "dy": { "type": "number", "exclusiveMinimum": 0 },
+        "crs": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["epsg", "zone", "south"],
+          "properties": {
+            "epsg": { "type": "integer" },
+            "zone": { "type": "integer", "minimum": 1, "maximum": 60 },
+            "south": { "type": "boolean" }
+          }
+        },
+        "origin": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["easting", "northing"],
+          "properties": {
+            "easting": { "type": "number" },
+            "northing": { "type": "number" }
+          }
+        }
+      }
+    },
+    "envelopes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["maxH", "maxSpeed", "maxUnitQ", "tMaxH"],
+      "properties": {
+        "maxH": { "$ref": "#/$defs/metres" },
+        "maxSpeed": { "type": "object", "$ref": "#/$defs/sideFile", "properties": { "units": { "const": "m/s" } } },
+        "maxUnitQ": { "$ref": "#/$defs/unitDischarge" },
+        "tMaxH": { "type": "object", "$ref": "#/$defs/sideFile", "properties": { "units": { "const": "s" } } }
+      }
+    },
+    "snapshots": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["time_s", "h", "hu", "hv"],
+        "properties": {
+          "time_s": { "$ref": "#/$defs/time" },
+          "h": { "$ref": "#/$defs/metres" },
+          "hu": { "$ref": "#/$defs/unitDischarge" },
+          "hv": { "$ref": "#/$defs/unitDischarge" }
+        }
+      }
+    },
+    "points": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "lon", "lat", "series"],
+        "properties": {
+          "id": { "$ref": "#/$defs/nonblank" },
+          "lon": { "type": "number", "minimum": -180, "maximum": 180 },
+          "lat": { "type": "number", "minimum": -90, "maximum": 90 },
+          "series": {
+            "type": "array",
+            "description": "Empty when the point is outside the active grid.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["time_s", "depth_m"],
+              "properties": {
+                "time_s": { "$ref": "#/$defs/time" },
+                "depth_m": { "type": "number" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "verificationStatus": { "const": "sin verificar para sitios reales" },
+    "sources": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "period"],
+      "properties": {
+        "source": { "$ref": "#/$defs/nonblank" },
+        "period": { "$ref": "#/$defs/nonblank" }
+      }
+    }
+  },
+  "$defs": {
+    "nonblank": { "type": "string", "pattern": "\\S" },
+    "gridDimension": { "type": "integer", "minimum": 1 },
+    "time": { "type": "number", "minimum": 0 },
+    "sideFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "dtype", "byteOrder", "shape", "units"],
+      "properties": {
+        "path": { "type": "string", "pattern": "^(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\\.f32$" },
+        "dtype": { "const": "float32" },
+        "byteOrder": { "const": "little" },
+        "shape": {
+          "type": "array",
+          "description": "Dimensions in [ny, nx] order. The first row is at the south edge of the grid.",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "$ref": "#/$defs/gridDimension" }
+        },
+        "units": { "enum": ["m", "m/s", "m2/s", "s"] }
+      }
+    },
+    "metres": { "type": "object", "$ref": "#/$defs/sideFile", "properties": { "units": { "const": "m" } } },
+    "unitDischarge": { "type": "object", "$ref": "#/$defs/sideFile", "properties": { "units": { "const": "m2/s" } } }
+  }
+}

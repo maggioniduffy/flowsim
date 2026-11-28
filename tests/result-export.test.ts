@@ -1,0 +1,184 @@
+import { readFileSync } from "node:fs";
+import Ajv2020 from "ajv/dist/2020";
+import { writeArrayBuffer } from "geotiff";
+import { beforeAll, expect, it } from "vitest";
+import { exportResult, readSideFile } from "../src/results/export";
+import { cellCentre } from "../src/results/geo";
+import { pointSeries } from "../src/results/sample";
+import { simulate, type RunResult } from "../src/results/simulate";
+import { buildScenario, type BuiltScenario } from "../src/scenario/build";
+
+const meta = {
+  solverVersion: "0.0.0",
+  commit: "synthetic-test",
+  createdAt: "2026-01-01T00:00:00.000Z",
+  verificationReport: { schemaVersion: 1, commitSha: "synthetic-test" },
+  synthetic: true,
+} as const;
+
+let built: BuiltScenario;
+let run: RunResult;
+
+beforeAll(async () => {
+  const raster = writeArrayBuffer(new Float32Array(400).fill(10), {
+    width: 20, height: 20, GeographicTypeGeoKey: 4326,
+    ModelPixelScale: [0.01, 0.01, 0],
+    ModelTiepoint: [0, 0, 0, -68.2, -38.9, 0], GTRasterTypeGeoKey: 1,
+  });
+  built = await buildScenario({
+    version: 0,
+    name: "Synthetic export test",
+    terrain: {
+      dem: { uri: "dem", source: { name: "DEM", attribution: "Synthetic raster", period: "caso sintético", verified: false } },
+      catchment: { type: "Polygon", coordinates: [[
+        [-68.11, -39.01], [-68.09, -39.01], [-68.09, -38.99], [-68.11, -38.99], [-68.11, -39.01],
+      ]] },
+      catchmentSource: "Synthetic polygon",
+      catchmentPeriod: "caso sintético",
+      cellSize: 300,
+    },
+    manning: { kind: "constant", n: 0.03, source: "Synthetic roughness", period: "caso sintético" },
+    storm: { version: 0, source: "Synthetic storm", period: "caso sintético", durationS: 3,
+      series: [{ t_s: 0, intensity_mm_h: 36 }] },
+    output: { times_s: [0, 3] },
+  }, async () => raster);
+  run = await simulate(built, { backend: "cpu", until: 3, snapshotIntervalS: 2 });
+});
+
+function readJson(path: string): unknown {
+  return JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
+}
+
+it("validates the exported JSON and the published example against the result schema", () => {
+  const schema = readJson("../schemas/result.v1.schema.json") as object;
+  // Plain Ajv has no date-time format plugin. The schema also constrains the timestamp pattern.
+  const validate = new Ajv2020({ validateFormats: false }).compile(schema);
+  const { json } = exportResult(built, run, meta);
+  for (const result of [JSON.parse(JSON.stringify(json)), readJson("../schemas/examples/result-v1.json")]) {
+    expect(validate(result), JSON.stringify(validate.errors)).toBe(true);
+  }
+  expect(validate({ ...json, provenance: [{ ...json.provenance[0], input: "boundary" }] })).toBe(true);
+  expect(validate({ ...json, verificationStatus: "verified" })).toBe(false);
+});
+
+it("exports solver metadata, grid georeference, provenance and verification status", () => {
+  const { json } = exportResult(built, run, meta);
+  expect(json.schemaVersion).toBe(1);
+  expect(json.metadata).toEqual({
+    solverVersion: meta.solverVersion, commit: meta.commit, createdAt: meta.createdAt,
+    verificationReport: meta.verificationReport, backend: run.backend,
+    steps: run.steps, snapshotIntervalS: run.snapshotIntervalS, intervalGrown: run.intervalGrown,
+  });
+  expect(json.scenario).toEqual({ name: built.scenario.name, sourceVersion: 0 });
+  expect(json.grid).toEqual({ ...built.grid, origin: built.terrain.origin, crs: built.terrain.crs });
+  expect(json.provenance).toEqual(built.provenance);
+  expect(json.verificationStatus).toBe("sin verificar para sitios reales");
+  expect(json.sources).toEqual({ source: "caso sintético", period: "caso sintético" });
+});
+
+it("preserves recorded sources and periods when the run is not marked synthetic", () => {
+  const { json } = exportResult(built, run, { ...meta, synthetic: false });
+  for (const entry of built.provenance) {
+    expect(json.sources.source).toContain(entry.source);
+    expect(json.sources.period).toContain(entry.period);
+  }
+});
+
+it("replaces blank provenance sources and periods in individual exported entries", () => {
+  const [first, second] = built.provenance;
+  const provenance = [
+    { ...first, source: "", period: "Recorded period" },
+    { ...second, source: "Recorded source", period: " \t" },
+  ];
+  const { json } = exportResult({ ...built, provenance }, run, { ...meta, synthetic: false });
+  expect(json.provenance).toEqual([
+    { ...provenance[0], source: "sin verificar" },
+    { ...provenance[1], period: "sin verificar" },
+  ]);
+  expect(json.sources).toEqual({
+    source: "sin verificar; Recorded source",
+    period: "Recorded period; sin verificar",
+  });
+  expect(provenance.map(({ source, period }) => [source, period])).toEqual([
+    ["", "Recorded period"],
+    ["Recorded source", " \t"],
+  ]);
+});
+
+it("exports every envelope and snapshot as a grid-shaped little-endian Float32 file", () => {
+  const { json, files } = exportResult(built, run, meta);
+  const { nx, ny } = built.grid;
+  const assertFile = (ref: Parameters<typeof readSideFile>[0], path: string, units: string, values: Float32Array) => {
+    expect(ref).toEqual({ path, dtype: "float32", byteOrder: "little", shape: [ny, nx], units });
+    const bytes = files.get(path)!;
+    expect(bytes.byteLength).toBe(4 * nx * ny);
+    const view = new DataView(bytes);
+    for (let i = 0; i < values.length; i++) expect(view.getFloat32(4 * i, true)).toBe(values[i]);
+    expect(readSideFile(ref, bytes)).toEqual(values);
+  };
+  assertFile(json.envelopes.maxH, "envelopes/maxH.f32", "m", run.envelope.maxH);
+  assertFile(json.envelopes.maxSpeed, "envelopes/maxSpeed.f32", "m/s", run.envelope.maxSpeed);
+  assertFile(json.envelopes.maxUnitQ, "envelopes/maxUnitQ.f32", "m2/s", run.envelope.maxUnitQ);
+  assertFile(json.envelopes.tMaxH, "envelopes/tMaxH.f32", "s", run.envelope.tMaxH);
+  expect(json.snapshots.map(({ time_s }) => time_s)).toEqual(run.times);
+  for (const [i, snapshot] of json.snapshots.entries()) {
+    const dir = `snapshots/${String(i).padStart(4, "0")}`;
+    assertFile(snapshot.h, `${dir}/h.f32`, "m", run.frames[i].h);
+    assertFile(snapshot.hu, `${dir}/hu.f32`, "m2/s", run.frames[i].hu);
+    assertFile(snapshot.hv, `${dir}/hv.f32`, "m2/s", run.frames[i].hv);
+  }
+  expect(files.size).toBe(4 + 3 * run.frames.length);
+});
+
+it("rejects a side file whose byte length disagrees with its shape", () => {
+  const { json, files } = exportResult(built, run, meta);
+  const ref = json.envelopes.maxH;
+  expect(() => readSideFile(ref, files.get(ref.path)!.slice(4))).toThrow(/byte length/i);
+});
+
+it("exports depth series from pointSeries and an empty series for a point outside the grid", () => {
+  const index = built.terrain.active.indexOf(1), nx = built.grid.nx;
+  const [lon, lat] = cellCentre(built.terrain, index % nx, Math.floor(index / nx));
+  const point = { id: "active-cell", lon, lat };
+  const outside = { id: "outside", lon: 0, lat: 0 };
+  const { json } = exportResult(built, run, { ...meta, points: [point, outside] });
+  const series = pointSeries(run, built, lon, lat)!;
+  expect(json.points).toEqual([
+    { ...point, series: series.times.map((time_s, i) => ({ time_s, depth_m: series.depth[i] })) },
+    { ...outside, series: [] },
+  ]);
+});
+
+it("uses scenario output points by default and honors explicit metadata overrides", () => {
+  const index = built.terrain.active.indexOf(1), nx = built.grid.nx;
+  const [lon, lat] = cellCentre(built.terrain, index % nx, Math.floor(index / nx));
+  const point = { id: "scenario-point", lon, lat };
+  const builtWithPoints = {
+    ...built,
+    scenario: { ...built.scenario, output: { ...built.scenario.output, points: [point] } },
+  };
+  const { times, depth } = pointSeries(run, built, lon, lat)!;
+  const series = times.map((time_s, i) => ({ time_s, depth_m: depth[i] }));
+  const override = { ...point, id: "metadata-point" };
+
+  expect(exportResult(builtWithPoints, run, meta).json.points).toEqual([{ ...point, series }]);
+  expect(exportResult(builtWithPoints, run, { ...meta, points: [override] }).json.points).toEqual([
+    { ...override, series },
+  ]);
+  expect(exportResult(builtWithPoints, run, { ...meta, points: [] }).json.points).toEqual([]);
+  expect(exportResult(built, run, meta).json.points).toEqual([]);
+});
+
+it.each([
+  ["solverVersion", { solverVersion: undefined }],
+  ["commit", { commit: " " }],
+  ["verificationReport", { verificationReport: undefined }],
+  ["verificationReport.schemaVersion", { verificationReport: { schemaVersion: 2, commitSha: "synthetic-test" } }],
+  ["verificationReport.commitSha", { verificationReport: { schemaVersion: 1, commitSha: undefined } }],
+  ["createdAt", { createdAt: "2026-02-30T00:00:00.000Z" }],
+  ["synthetic", { synthetic: "yes" }],
+  ["points", { points: [{ id: "invalid", lon: 0, lat: 91 }] }],
+])("rejects missing or invalid metadata in %s", (field, patch) => {
+  const invalid = { ...meta, ...patch } as Parameters<typeof exportResult>[2];
+  expect(() => exportResult(built, run, invalid)).toThrow(field);
+});
