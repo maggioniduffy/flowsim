@@ -43,18 +43,15 @@ readback with the CPU reference.
 
 ## Use as a library
 
-Build from a local checkout and install the package tarball. Publishing to npm
-is pending the owner's decision.
+Install the published package:
 
 ```bash
-# In the flowsim checkout
-npm ci
-npm run build:lib
-npm pack
-
-# In the consuming project next to the flowsim checkout
-npm install file:../flowsim/maggioniduffy-flowsim-0.0.0.tgz
+npm install @maggioniduffy/flowsim
 ```
+
+To try unreleased changes, build a tarball from a checkout
+(`npm ci && npm run build:lib && npm pack`) and install it with
+`npm install file:../flowsim/maggioniduffy-flowsim-<version>.tgz`.
 
 Validate scenarios with `validateScenario` to receive the first error's path
 and message, or `parseScenario` to throw on invalid input. The JSON Schema
