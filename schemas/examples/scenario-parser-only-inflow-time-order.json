@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "name": "Synthetic catchment",
+  "terrain": {
+    "dem": {
+      "uri": "synthetic-dem.tif",
+      "source": {
+        "name": "caso sintético",
+        "attribution": "caso sintético",
+        "period": "caso sintético",
+        "verified": false
+      }
+    },
+    "catchment": {
+      "type": "Polygon",
+      "coordinates": [
+        [
+          [-68.11, -39.01],
+          [-68.09, -39.01],
+          [-68.09, -38.99],
+          [-68.11, -38.99],
+          [-68.11, -39.01]
+        ]
+      ]
+    },
+    "catchmentSource": "caso sintético",
+    "catchmentPeriod": "caso sintético",
+    "cellSize": 300
+  },
+  "manning": {
+    "kind": "constant",
+    "n": 0.03,
+    "source": "caso sintético",
+    "period": "caso sintético"
+  },
+  "storm": {
+    "version": 0,
+    "source": "caso sintético",
+    "period": "caso sintético",
+    "durationS": 10,
+    "series": [{"t_s": 0, "intensity_mm_h": 36}]
+  },
+  "output": {
+    "times_s": [0, 10],
+    "points": [{"id": "synthetic-gauge", "lon": -68.1, "lat": -39}]
+  },
+  "boundaries": {
+    "left": {
+      "type": "inflow",
+      "start": 0,
+      "end": 1,
+      "hydrograph": [{"time": 0, "value": 1}, {"time": 10, "value": 0}, {"time": 5, "value": 1}],
+      "source": "caso sintético",
+      "period": "caso sintético"
+    },
+    "right": {"type": "outflow"},
+    "top": {"type": "wall"}
+  }
+}

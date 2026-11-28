@@ -1,0 +1,203 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:flowsim:scenario:v0",
+  "title": "Flowsim scenario version 0",
+  "description": "Structural schema for Flowsim scenario JSON. parseScenario is the normative validator and enforces the cross-field and sequence invariants described below.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "name", "terrain", "manning", "storm", "output"],
+  "properties": {
+    "version": {"const": 0},
+    "name": {"type": "string", "pattern": "\\S"},
+    "terrain": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dem", "catchment", "catchmentSource", "cellSize"],
+      "properties": {
+        "dem": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["uri", "source"],
+          "properties": {
+            "uri": {"type": "string", "pattern": "\\S"},
+            "window": {
+              "type": "array",
+              "items": {"type": "integer"},
+              "minItems": 4,
+              "maxItems": 4
+            },
+            "source": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["name", "attribution", "period", "verified"],
+              "properties": {
+                "name": {"type": "string"},
+                "attribution": {"type": "string"},
+                "period": {"type": "string"},
+                "verified": {"type": "boolean"},
+                "url": {"type": "string"},
+                "verticalDatum": {"type": "string"}
+              }
+            }
+          }
+        },
+        "catchment": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["type", "coordinates"],
+              "properties": {
+                "type": {"const": "Polygon"},
+                "coordinates": {"$ref": "#/$defs/polygonCoordinates"}
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["type", "coordinates"],
+              "properties": {
+                "type": {"const": "MultiPolygon"},
+                "coordinates": {
+                  "type": "array",
+                  "items": {"$ref": "#/$defs/polygonCoordinates"}
+                }
+              }
+            }
+          ]
+        },
+        "catchmentSource": {"type": "string", "pattern": "\\S"},
+        "catchmentPeriod": {"type": "string"},
+        "cellSize": {"type": "number", "exclusiveMinimum": 0},
+        "zone": {"type": "integer", "minimum": 1, "maximum": 60},
+        "wallHeight": {"type": "number", "exclusiveMinimum": 0},
+        "outlet": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["lon", "lat"],
+          "properties": {"lon": {"type": "number"}, "lat": {"type": "number"}}
+        }
+      }
+    },
+    "manning": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "n", "source"],
+          "properties": {
+            "kind": {"const": "constant"},
+            "n": {"type": "number", "minimum": 0},
+            "source": {"type": "string"},
+            "period": {"type": "string"}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "raster", "table"],
+          "properties": {
+            "kind": {"const": "classes"},
+            "raster": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["uri", "source"],
+              "properties": {
+                "uri": {"type": "string", "pattern": "\\S"},
+                "source": {"type": "string"}
+              }
+            },
+            "table": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["n", "source"],
+                "properties": {
+                  "n": {"type": "number", "minimum": 0},
+                  "source": {"type": "string"}
+                }
+              }
+            },
+            "period": {"type": "string"}
+          }
+        }
+      ]
+    },
+    "storm": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "source", "durationS", "series"],
+      "properties": {
+        "version": {"const": 0},
+        "source": {"type": "string", "pattern": "\\S"},
+        "period": {"type": "string"},
+        "returnPeriodYears": {"type": ["number", "null"], "exclusiveMinimum": 0},
+        "durationS": {
+          "description": "parseScenario enforces that durationS exceeds every storm series t_s.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "verified": {"type": "boolean"},
+        "series": {
+          "description": "parseScenario enforces that storm series t_s values increase strictly and are all less than durationS.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "prefixItems": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["t_s", "intensity_mm_h"],
+              "properties": {
+                "t_s": {"const": 0},
+                "intensity_mm_h": {"type": "number", "minimum": 0}
+              }
+            }
+          ],
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["t_s", "intensity_mm_h"],
+            "properties": {
+              "t_s": {"type": "number", "exclusiveMinimum": 0},
+              "intensity_mm_h": {"type": "number", "minimum": 0}
+            }
+          }
+        }
+      }
+    },
+    "solver": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "order": {"enum": [1, 2]},
+        "cfl": {"type": "number", "exclusiveMinimum": 0, "maximum": 0.5},
+        "dryThreshold": {"type": "number", "exclusiveMinimum": 0}
+      }
+    },
+    "output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["times_s"],
+      "properties": {
+        "times_s": {
+          "description": "Output times in seconds. parseScenario enforces that times_s values increase strictly.",
+          "type": "array",
+          "items": {"type": "number", "minimum": 0},
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      }
+    }
+  },
+  "$defs": {
+    "polygonCoordinates": {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "items": {"type": "array", "items": {"type": "number"}, "minItems": 2}
+      }
+    }
+  }
+}

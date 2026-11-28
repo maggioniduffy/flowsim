@@ -1,6 +1,6 @@
 import { createState, type Grid, type State } from "../core/grid";
 import { hyetographToRain } from "../core/hyetograph";
-import { normalizeOptions, type SolverOptions } from "../core/scenario";
+import { normalizeOptions, type Edge, type SolverOptions } from "../core/scenario";
 import { demToGrid, type ClippedTerrain } from "../terrain/clip";
 import { readDem, type Dem } from "../terrain/dem";
 import type { Bbox } from "../terrain/glo30";
@@ -8,13 +8,13 @@ import {
   classManning, constantManning, type ManningMap,
 } from "../terrain/manning";
 import { openOutlet, type Outlet } from "../terrain/outlet";
-import { parseScenario, type ScenarioV0 } from "./schema";
+import { parseScenario, type ScenarioV1 } from "./schema";
 
 /** Load bytes for an input URI. */
 export type Loader = (uri: string) => Promise<ArrayBuffer>;
 /** Attribution for one scenario input. */
 export interface ProvenanceEntry {
-  input: "terrain" | "catchment" | "manning" | "storm";
+  input: "terrain" | "catchment" | "manning" | "storm" | "boundary";
   label: string;
   source: string;
   period: string;
@@ -23,7 +23,7 @@ export interface ProvenanceEntry {
 }
 /** Solver-ready scenario and its input provenance. */
 export interface BuiltScenario {
-  scenario: ScenarioV0;
+  scenario: ScenarioV1;
   grid: Grid;
   state: State;
   options: SolverOptions;
@@ -38,7 +38,7 @@ export interface BuiltScenario {
 export async function buildScenario(
   json: unknown, load: Loader,
   options: { maxDemCells?: number; maxGridCells?: number;
-    demProvider?: (spec: ScenarioV0["terrain"]["dem"], bbox: Bbox) => Promise<Dem> } = {},
+    demProvider?: (spec: ScenarioV1["terrain"]["dem"], bbox: Bbox) => Promise<Dem> } = {},
 ): Promise<BuiltScenario> {
   const scenario = parseScenario(json);
   const t = scenario.terrain;
@@ -79,10 +79,26 @@ export async function buildScenario(
   const grid = terrain.grid;
   const state = createState(grid);
   state.z.set(terrain.z);
+  const boundaries: NonNullable<SolverOptions["boundaries"]> = {
+    [outlet.edge]: { type: "outflow" },
+  };
+  const boundaryProvenance: ProvenanceEntry[] = [];
+  for (const edge of Object.keys(scenario.boundaries ?? {}) as Edge[]) {
+    const boundary = scenario.boundaries?.[edge];
+    if (!boundary) continue;
+    if (boundary.type === "inflow") {
+      const { source, period, ...solverBoundary } = boundary;
+      boundaries[edge] = solverBoundary;
+      boundaryProvenance.push({ input: "boundary", label: edge, source, period,
+        verified: false });
+    } else {
+      boundaries[edge] = boundary;
+    }
+  }
   const solverOptions: SolverOptions = { ...scenario.solver,
     manning: manning.field,
     rain: hyetographToRain(scenario.storm, terrain.rainFactors),
-    boundaries: { [outlet.edge]: { type: "outflow" } },
+    boundaries,
   };
   normalizeOptions(grid, state, solverOptions);
   const provenance: ProvenanceEntry[] = [
@@ -96,6 +112,7 @@ export async function buildScenario(
     { input: "storm", label: scenario.storm.source,
       source: scenario.storm.source, period: scenario.storm.period,
       verified: scenario.storm.verified },
+    ...boundaryProvenance,
   ];
   return { scenario, grid, state, options: solverOptions, terrain, outlet,
     manning, provenance, notice: "sin verificar para sitios reales",

@@ -134,7 +134,7 @@ it("reports invalid paths and propagates loader failures", async () => {
 });
 
 it.each([
-  ["version", (x: ReturnType<typeof input>) => { x.version = 1; }],
+  ["version", (x: ReturnType<typeof input>) => { x.version = 2; }],
   ["name", (x: ReturnType<typeof input>) => { x.name = ""; }],
   ["terrain.dem.uri", (x: ReturnType<typeof input>) => {
     x.terrain.dem.uri = "";

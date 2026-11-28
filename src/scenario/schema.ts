@@ -1,4 +1,5 @@
 import { parseHyetograph, type Hyetograph } from "../core/hyetograph";
+import type { Boundary, Edge } from "../core/scenario";
 import type { CatchmentPolygon } from "../terrain/clip";
 import type { DemSource } from "../terrain/dem";
 import type { ManningValue } from "../terrain/manning";
@@ -27,6 +28,25 @@ export interface ScenarioV0 {
   output: { times_s: number[] };
 }
 
+type ScenarioBoundary = Exclude<Boundary, { type: "inflow" }> |
+  (Extract<Boundary, { type: "inflow" }> & { source: string; period: string });
+
+export interface OutputPoint {
+  id: string;
+  lon: number;
+  lat: number;
+}
+
+/** The normalized scenario, including the version of the input JSON. */
+export interface ScenarioV1 extends Omit<ScenarioV0, "version" | "output"> {
+  version: 1;
+  sourceVersion: 0 | 1;
+  boundaries?: Partial<Record<Edge, ScenarioBoundary>>;
+  output: ScenarioV0["output"] & { points: OutputPoint[] };
+}
+
+const validatedScenarios = new WeakSet<ScenarioV1>();
+
 type Obj = Record<string, unknown>;
 function obj(v: unknown, p: string, keys: string[]): Obj {
   if (!v || typeof v !== "object" || Array.isArray(v))
@@ -52,11 +72,11 @@ function positive(v: unknown, p: string): number {
   if (n <= 0) throw new RangeError(`${p} must be positive`);
   return n;
 }
-function value(v: unknown, p: string): ManningValue {
+function value(v: unknown, p: string, requireSource: boolean): ManningValue {
   const o = obj(v, p, ["n", "source"]);
   const n = num(o.n, `${p}.n`);
   if (n < 0) throw new RangeError(`${p}.n must be nonnegative`);
-  return { n, source: str(o.source, `${p}.source`) };
+  return { n, source: str(o.source, `${p}.source`, requireSource) };
 }
 function freeze<T>(v: T): T {
   if (v && typeof v === "object") {
@@ -76,11 +96,73 @@ function coordinates(
   return v.map((x, i) => coordinates(x, depth - 1, `${p}[${i}]`));
 }
 
-/** Validate parsed JSON and return a deeply frozen independent copy. */
-export function parseScenario(json: unknown): ScenarioV0 {
-  const root = obj(json, "", ["version", "name", "terrain", "manning",
-    "storm", "solver", "output"]);
-  if (root.version !== 0) throw new RangeError("version must be 0");
+const edges = ["left", "right", "bottom", "top"] as const;
+
+function parseBoundaries(v: unknown): ScenarioV1["boundaries"] {
+  if (v === undefined) return undefined;
+  const input = obj(v, "boundaries", [...edges]);
+  const boundaries: NonNullable<ScenarioV1["boundaries"]> = {};
+  for (const edge of edges) {
+    if (input[edge] === undefined) continue;
+    const path = `boundaries.${edge}`;
+    const b = obj(input[edge], path,
+      ["type", "start", "end", "hydrograph", "source", "period"]);
+    if (b.type === "wall" || b.type === "outflow") {
+      obj(b, path, ["type"]);
+      boundaries[edge] = { type: b.type };
+      continue;
+    }
+    if (b.type !== "inflow") throw new RangeError(`${path}.type is invalid`);
+    const start = num(b.start, `${path}.start`);
+    const end = num(b.end, `${path}.end`);
+    if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end <= start)
+      throw new RangeError(`${path} must have integer indices with 0 <= start < end`);
+    if (!Array.isArray(b.hydrograph) || b.hydrograph.length === 0)
+      throw new RangeError(`${path}.hydrograph must be a non-empty array`);
+    let previous = -1;
+    const hydrograph = b.hydrograph.map((entry: unknown, i: number) => {
+      const pointPath = `${path}.hydrograph[${i}]`;
+      const point = obj(entry, pointPath, ["time", "value"]);
+      const time = num(point.time, `${pointPath}.time`);
+      if (i === 0 && time !== 0)
+        throw new RangeError(`${pointPath}.time must be zero`);
+      if (time <= previous)
+        throw new RangeError(`${pointPath}.time must increase`);
+      previous = time;
+      const value = num(point.value, `${pointPath}.value`);
+      if (value < 0) throw new RangeError(`${pointPath}.value must be nonnegative`);
+      return { time, value };
+    });
+    boundaries[edge] = { type: "inflow", start, end, hydrograph,
+      source: str(b.source, `${path}.source`, true),
+      period: str(b.period, `${path}.period`, true) };
+  }
+  return boundaries;
+}
+
+function parsePoints(v: unknown): OutputPoint[] {
+  if (v === undefined) return [];
+  if (!Array.isArray(v)) throw new RangeError("output.points must be an array");
+  const seen = new Set<string>();
+  return v.map((entry: unknown, i: number) => {
+    const path = `output.points[${i}]`;
+    const point = obj(entry, path, ["id", "lon", "lat"]);
+    const id = str(point.id, `${path}.id`, true);
+    if (seen.has(id)) throw new RangeError(`${path}.id must be unique`);
+    seen.add(id);
+    return { id, lon: num(point.lon, `${path}.lon`), lat: num(point.lat, `${path}.lat`) };
+  });
+}
+
+/** Validate parsed JSON into a frozen copy, or reuse an already validated result. */
+export function parseScenario(json: unknown): ScenarioV1 {
+  const candidate = json as ScenarioV1;
+  if (validatedScenarios.has(candidate)) return candidate;
+  const v1 = (json as Obj | null)?.version === 1;
+  const rootKeys = ["version", "name", "terrain", "manning", "storm", "solver", "output"];
+  if (v1) rootKeys.push("boundaries");
+  const root = obj(json, "", rootKeys);
+  if (!v1 && root.version !== 0) throw new RangeError("version must be 0");
   const name = str(root.name, "name", true);
   const t = obj(root.terrain, "terrain", ["dem", "catchment",
     "catchmentSource", "catchmentPeriod", "cellSize", "zone", "wallHeight", "outlet"]);
@@ -91,8 +173,8 @@ export function parseScenario(json: unknown): ScenarioV0 {
     throw new RangeError("terrain.dem.source.verified must be boolean");
   const source: DemSource = {
     name: str(s.name, "terrain.dem.source.name"),
-    attribution: str(s.attribution, "terrain.dem.source.attribution"),
-    period: str(s.period, "terrain.dem.source.period"), verified: s.verified,
+    attribution: str(s.attribution, "terrain.dem.source.attribution", v1),
+    period: str(s.period, "terrain.dem.source.period", v1), verified: s.verified,
     ...(s.url === undefined ? {} : {
       url: str(s.url, "terrain.dem.source.url"),
     }),
@@ -127,12 +209,12 @@ export function parseScenario(json: unknown): ScenarioV0 {
   }
   const m = obj(root.manning, "manning", ["kind", "n", "source", "raster",
     "table", "period"]);
-  const period = m.period === undefined ? "" : str(m.period, "manning.period");
+  const period = !v1 && m.period === undefined ? "" : str(m.period, "manning.period", v1);
   let manning: ScenarioV0["manning"];
   if (m.kind === "constant") {
     obj(m, "manning", ["kind", "n", "source", "period"]);
     manning = { kind: "constant", period, ...value({ n: m.n, source: m.source },
-      "manning") };
+      "manning", v1) };
   } else if (m.kind === "classes") {
     obj(m, "manning", ["kind", "raster", "table", "period"]);
     const r = obj(m.raster, "manning.raster", ["uri", "source"]);
@@ -140,9 +222,9 @@ export function parseScenario(json: unknown): ScenarioV0 {
       (m.table && typeof m.table === "object") ? m.table : {}));
     manning = { kind: "classes", period, raster: {
       uri: str(r.uri, "manning.raster.uri", true),
-      source: str(r.source, "manning.raster.source"),
+      source: str(r.source, "manning.raster.source", v1),
     }, table: Object.fromEntries(Object.entries(table).map(([k, v]) =>
-      [k, value(v, `manning.table.${k}`)])) };
+      [k, value(v, `manning.table.${k}`, v1)])) };
   } else throw new RangeError("manning.kind is invalid");
   let storm: Hyetograph;
   try { storm = parseHyetograph(root.storm); }
@@ -151,6 +233,7 @@ export function parseScenario(json: unknown): ScenarioV0 {
       throw new RangeError(`storm.${error.message}`);
     throw error;
   }
+  if (v1) str(storm.period, "storm.period", true);
   const sol = root.solver === undefined ? {} : obj(root.solver, "solver",
     ["order", "cfl", "dryThreshold"]);
   const order = sol.order === undefined ? 1 : sol.order;
@@ -160,7 +243,7 @@ export function parseScenario(json: unknown): ScenarioV0 {
   if (cfl > 0.5) throw new RangeError("solver.cfl must be at most 0.5");
   const dryThreshold = sol.dryThreshold === undefined ? 1e-6 :
     positive(sol.dryThreshold, "solver.dryThreshold");
-  const output = obj(root.output, "output", ["times_s"]);
+  const output = obj(root.output, "output", v1 ? ["times_s", "points"] : ["times_s"]);
   if (!Array.isArray(output.times_s) || !output.times_s.length)
     throw new RangeError("output.times_s must be non-empty");
   let previous = -1;
@@ -171,14 +254,17 @@ export function parseScenario(json: unknown): ScenarioV0 {
     previous = n;
     return n;
   });
-  return freeze({ version: 0, name, terrain: {
+  const scenario = freeze<ScenarioV1>({ version: 1, sourceVersion: v1 ? 1 : 0, name, terrain: {
     dem: { uri: str(d.uri, "terrain.dem.uri", true), window, source },
     catchment, catchmentSource: str(t.catchmentSource,
       "terrain.catchmentSource", true),
-    catchmentPeriod: t.catchmentPeriod === undefined ? "" :
-      str(t.catchmentPeriod, "terrain.catchmentPeriod"),
+    catchmentPeriod: !v1 && t.catchmentPeriod === undefined ? "" :
+      str(t.catchmentPeriod, "terrain.catchmentPeriod", v1),
     cellSize: positive(t.cellSize, "terrain.cellSize"),
     zone, wallHeight, outlet,
   }, manning, storm, solver: { order, cfl, dryThreshold },
-  output: { times_s: times } });
+  boundaries: v1 ? parseBoundaries(root.boundaries) : undefined,
+  output: { times_s: times, points: parsePoints(output.points) } });
+  validatedScenarios.add(scenario);
+  return scenario;
 }
