@@ -44,9 +44,9 @@ test('viewer runs the demo and translates its provenance', async ({ page }) => {
   await canvas.click({ position: { x: 20, y: box.height / 2 } });
   await expect(page.getByRole('status').filter({ hasText: 'Fuera de la cuenca' })).toBeVisible();
   await page.getByRole('button', { name: 'Sección', exact: true }).click();
+  await expect(map).toHaveAttribute('data-depth-renderer', /^(gpu|bitmap)$/);
   await canvas.click({ position: { x: box.width / 2 - 20, y: box.height / 2 } });
-  // Separate the endpoints in time so they are two clicks, not a double tap.
-  await page.waitForTimeout(600);
+  await expect(map).toHaveAttribute('data-deck-layers', /\bsection-endpoints\b/);
   await canvas.click({ position: { x: box.width / 2 + 20, y: box.height / 2 } });
   const section = page.getByRole('img', { name: /Sección transversal/ });
   await expect(section).toBeVisible();
@@ -216,28 +216,44 @@ test('GPU depth overlay renders the demo or falls back to the bitmap', async ({ 
   const logs: string[] = [];
   page.on('console', message => { logs.push(`${message.type()}: ${message.text()}`); if (message.type() === 'error') errors.push(message.text()); });
   await page.goto('/viewer');
-  const available = await page.evaluate(async () => !!navigator.gpu && !!(await navigator.gpu.requestAdapter()));
-  if (!available) test.skip(true, 'WebGPU acquisition unavailable');
+  const unavailable = await page.evaluate(async () => {
+    const path = '/src/gpu/device.ts';
+    const { initGpu } = await import(/* @vite-ignore */ path);
+    const result = await initGpu();
+    if (!result.ok) return `${result.reason}: ${String(result.detail)}`;
+    result.device.destroy();
+  });
+  if (unavailable !== undefined) {
+    const reason = `WebGPU acquisition unavailable: ${unavailable}`;
+    if (process.env.FLOWSIM_REQUIRE_WEBGPU === '1')
+      throw new Error(`FLOWSIM_REQUIRE_WEBGPU=1: ${reason}`);
+    test.skip(true, reason);
+  }
   await page.getByRole('button', { name: 'Ejecutar demo' }).click();
   await expect(page.getByRole('status')).toContainText('Ejecución completada', { timeout: 180000 });
   const map = page.locator('[data-deck-layers]');
-  // Let a device loss caused by WebGPU canvas presentation settle before reading the renderer.
-  await page.waitForTimeout(2000);
+  // Wait for either GPU pixels or the bitmap layer installed after device loss.
+  await expect(async () => {
+    if (await map.getAttribute('data-depth-renderer') === 'gpu') {
+      await expect(map.locator('canvas.gpu-depth-overlay')).toHaveCount(1);
+      const pixels = await map.evaluate(element => {
+        const overlay = element.querySelector<HTMLCanvasElement & { probeDepth?: () => Promise<number> }>(
+          'canvas.gpu-depth-overlay',
+        );
+        return overlay?.probeDepth?.() ?? 0;
+      });
+      expect(pixels, 'GPU depth pixels').toBeGreaterThan(0);
+    } else {
+      await expect(map).toHaveAttribute('data-depth-renderer', 'bitmap');
+      expect(logs.some(line => line.includes('GPU depth overlay: device lost')), 'device loss logged').toBe(true);
+      await expect(map).toHaveAttribute('data-deck-layers', /\bresult\b/);
+    }
+  }).toPass({ timeout: 15_000 });
   expect(await map.getAttribute('data-depth-overlay-error'), 'overlay construction error').toBeNull();
   expect(errors.filter(error => /webgpu|validation|wgsl/i.test(error))).toEqual([]);
   const renderer = await map.getAttribute('data-depth-renderer');
   console.log(`Overlay outcome: ${JSON.stringify({ renderer, logs: logs.filter(l => /overlay|lost/i.test(l)) })}`);
-  if (renderer === 'gpu') {
-    const overlay = map.locator('canvas.gpu-depth-overlay');
-    await expect(overlay).toHaveCount(1);
-    const pixels = await overlay.evaluate(canvas => (canvas as HTMLCanvasElement & { probeDepth: () => Promise<number> }).probeDepth());
-    expect(pixels).toBeGreaterThan(0);
-  } else {
-    // WebGPU canvas presentation unavailable (headless SwiftShader; also seen on Linux/NVIDIA, plan L26):
-    // the device must have been lost, and the depth must still be drawn as a bitmap layer.
-    expect(logs.some(l => /GPU depth overlay: device lost/.test(l))).toBe(true);
-    expect(renderer).toBe('bitmap');
-    await expect(map).toHaveAttribute('data-deck-layers', /\bresult\b/);
+  if (renderer === 'bitmap') {
     test.info().annotations.push({ type: 'fallback', description: 'WebGPU canvas presentation unavailable; bitmap used' });
   }
   await page.getByRole('button', { name: 'Calado máximo (m)', exact: true }).click();

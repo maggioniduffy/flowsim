@@ -2,14 +2,11 @@ import { pointSeries, crossSection } from '../../results/sample';
 import type { LonLat } from '../../results/geo';
 import { lineChart } from '../chart';
 import { addPoint, addSectionPoint } from './tools';
-import { initGpu } from '../../gpu/device';
-import { normalizeOptions } from '../../core/scenario';
 import { buildDemo } from '../../demo/demo-scenario';
 import { glo30Tiles, readGlo30 } from '../../terrain/glo30';
 import { COPERNICUS_GLO30_MODIFIED_NOTICE } from '../../terrain/dem';
 import { loadScenarioFiles } from '../../results/load';
-import { simulate, type RunResult } from '../../results/simulate';
-import type { BuiltScenario } from '../../scenario/build';
+import { createRunController } from '../../results/run-controller';
 import { element } from '../dom';
 import { viewerStrings, type Language } from '../i18n';
 import { createMap } from './map';
@@ -28,13 +25,11 @@ const railWidth = 260;
 /** Mount the viewer and update it when the host language or theme changes. */
 export function mountViewer(container: HTMLElement, initial: Context): { update: (language: Language, theme: Theme) => void; destroy: () => void } {
   let { language, theme } = initial;
-  let built: BuiltScenario | undefined, result: RunResult | undefined;
-  let demo = false, running = false, progress = 0, message = '', error = '', backend = '';
-  let frame = 0, dry = 0;
+  const controller = createRunController();
+  let runState = controller.getState();
+  let frame = 0;
   let disposed = false;
-  let download: { done: number; total: number } | undefined;
   let chosenFiles: string[] = [];
-  let missingProxy = false;
   let quantity: Quantity = 'depth';
   let tool: 'pan' | 'point' | 'section' = 'pan';
   let points: LonLat[] = [], section: LonLat[] = [];
@@ -42,7 +37,6 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
   let tab: ResultsTab = 'points';
   const split = { wide: 0.38, narrow: 0.45 };
   let timer: ReturnType<typeof setInterval> | undefined;
-  let abort: AbortController | undefined;
   const layout = element('div', undefined, 'viewer-layout');
   const rail = element('nav', undefined, 'viewer-rail');
   const mapCard = element('section', undefined, 'viewer-map-card');
@@ -126,6 +120,7 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
   });
   layoutObserver.observe(layout);
   const drawMap = createMap(map, legend, caption, coordinate => {
+    const { built, result } = runState;
     if (!result || !built || tool === 'pan') return;
     if (tool === 'point') {
       outside = !pointSeries(result, built, ...coordinate);
@@ -139,12 +134,14 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
     timer = undefined;
   }
   function seek(index: number): void {
+    const { result } = runState;
     if (!result) return;
     frame = Math.max(0, Math.min(index, result.frames.length - 1));
     if (frame === result.frames.length - 1) stop();
     renderMap();
   }
   function toggle(): void {
+    const { result } = runState;
     if (!result) return;
     if (timer !== undefined) stop();
     else {
@@ -154,84 +151,13 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
     renderMap();
   }
   function renderMap(fit = false): void {
+    const { built, result, dry } = runState;
     drawMap(built, result, frame, quantity, dry, language, theme, fit, points, section);
     renderCharts();
     renderTimeline(timeline, language, result?.times ?? [], frame, timer !== undefined, seek, toggle);
   }
-  async function run(next: BuiltScenario, isDemo: boolean, controller: AbortController): Promise<void> {
-    stop();
-    frame = 0;
-    dry = normalizeOptions(next.grid, next.state, next.options).dryThreshold;
-    download = undefined;
-    built = next;
-    for (const buffer of result?.gpuDepth?.frames ?? []) buffer.destroy();
-    result = undefined;
-    points = []; section = []; outside = false;
-    demo = isDemo;
-    error = '';
-    message = '';
-    running = true;
-    progress = 0;
-    abort = controller;
-    render();
-    renderMap(true);
-    try {
-      const gpu = await initGpu();
-      if (disposed) return;
-      if (gpu.ok) gpu.device.addEventListener('uncapturederror', event => console.error('WebGPU validation:', event.error.message));
-      backend = gpu.ok ? 'GPU' : 'CPU';
-      render();
-      result = await simulate(next, {
-        backend: gpu.ok ? 'gpu' : 'cpu',
-        device: gpu.ok ? gpu.device : undefined,
-        snapshotIntervalS: 60,
-        keepGpuDepth: gpu.ok,
-        signal: controller.signal,
-        onProgress: (time, until) => {
-          progress = until ? Math.round(time / until * 100) : 100;
-          const bar = rail.querySelector<HTMLProgressElement>('progress');
-          if (bar) {
-            bar.value = progress;
-            bar.setAttribute('aria-valuenow', String(progress));
-          }
-        },
-      });
-      if (disposed) {
-        for (const buffer of result.gpuDepth?.frames ?? []) buffer.destroy();
-        result = undefined;
-        return;
-      }
-      frame = result.frames.length - 1;
-      message = 'done';
-    } catch (e) {
-      if (e instanceof DOMException && e.name === 'AbortError') message = 'cancelled';
-      else error = e instanceof Error ? e.message : String(e);
-    } finally {
-      running = false;
-      if (!disposed) render();
-    }
-  }
-  function loadScenario(promise: (controller: AbortController) => Promise<BuiltScenario>, isDemo: boolean): void {
-    stop();
-    for (const buffer of result?.gpuDepth?.frames ?? []) buffer.destroy();
-    result = undefined;
-    running = true;
-    error = ''; message = ''; missingProxy = false; download = undefined;
-    abort = new AbortController();
-    const controller = abort;
-    render();
-    void promise(controller).then(b => {
-      controller.signal.throwIfAborted();
-      return run(b, isDemo, controller);
-    }).catch(e => {
-      running = false; download = undefined;
-      if (e instanceof DOMException && e.name === 'AbortError') message = 'cancelled';
-      else if (e instanceof Error && e.message === 'glo30: requires options.demProvider') missingProxy = true;
-      else error = e instanceof Error ? e.message : String(e);
-      render();
-    });
-  }
   function renderCharts(): void {
+    const { built, result } = runState;
     const t = viewerStrings[language];
     const scroll = { points: panes.points.scrollTop, section: panes.section.scrollTop };
     const root = panes.points, sectionRoot = panes.section;
@@ -297,6 +223,7 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
     panes.section.scrollTop = scroll.section;
   }
   function renderResults(): void {
+    const { built, demo, backend } = runState;
     const t = viewerStrings[language];
     notice.textContent = t.notice;
     divider.setAttribute('aria-label', t.resizeResults);
@@ -369,7 +296,9 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
     section.append(element('h2', title));
     return section;
   }
-  function render(): void {
+  function render(fit = false): void {
+    const { phase, built, result, error, backend, progress, download } = runState;
+    const running = phase === 'loading' || phase === 'running';
     const t = viewerStrings[language];
     rail.replaceChildren();
     rail.setAttribute('aria-label', t.controls);
@@ -405,7 +334,7 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
     if (built) scenario.append(element('p', built.scenario.name, 'rail-meta'));
     const demoButton = element('button', t.demo, 'pill primary');
     demoButton.disabled = running;
-    demoButton.onclick = () => loadScenario(() => buildDemo(), true);
+    demoButton.onclick = () => { void controller.load(buildDemo, true); };
     const label = element('label', t.load, 'viewer-file');
     const input = element('input');
     input.type = 'file';
@@ -416,11 +345,11 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
       if (!input.files?.length) return;
       const files = Array.from(input.files);
       chosenFiles = files.map(f => f.name);
-      loadScenario(controller => loadScenarioFiles(files, {
+      void controller.load(({ signal, reportDownload }) => loadScenarioFiles(files, {
         demProvider: import.meta.env.VITE_DEM_PROXY_URL ? async (_spec, bbox) => {
-          download = { done: 0, total: glo30Tiles(bbox).length }; render();
+          reportDownload(0, glo30Tiles(bbox).length);
           return readGlo30(bbox, import.meta.env.VITE_DEM_PROXY_URL!, {
-            signal: controller.signal, onProgress: (done, total) => { download = { done, total }; render(); },
+            signal, onProgress: reportDownload,
           });
         } : undefined,
       }), false);
@@ -449,18 +378,23 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
       bar.setAttribute('aria-label', t.running);
       bar.setAttribute('aria-valuenow', String(progress));
       const cancel = element('button', t.cancel, 'pill');
-      cancel.onclick = () => abort?.abort();
+      cancel.onclick = controller.cancel;
       runBlock.append(bar, cancel);
     }
-    if (message) {
-      const status = element('p', message === 'done' ? t.done : t.cancelled);
+    if (phase === 'done' || phase === 'cancelled') {
+      const status = element('p', t[phase]);
       status.setAttribute('role', 'status');
       runBlock.append(status);
     }
-    if (error || missingProxy) {
-      const alert = element('p', missingProxy ? t.gloMissingProxy : error);
+    if (error) {
+      const alert = element('p', t[`error_${error.code}`]);
       alert.setAttribute('role', 'alert');
       runBlock.append(alert);
+      if (error.detail) {
+        const details = element('details', undefined, 'rail-error-details');
+        details.append(element('summary', t.errorDetails), element('div', error.detail));
+        runBlock.append(details);
+      }
     }
     if (result?.intervalGrown) {
       runBlock.append(element('p', `${t.interval}: ${fmt(result.snapshotIntervalS)} s`, 'rail-meta'));
@@ -477,8 +411,28 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
       rail.append(view);
     }
     renderResults();
-    renderMap();
+    renderMap(fit);
   }
+  const unsubscribe = controller.subscribe(next => {
+    const previous = runState;
+    runState = next;
+    if (next.phase === 'running' && previous.phase === 'running' && next.progress !== previous.progress) {
+      const bar = rail.querySelector('progress');
+      if (bar) {
+        bar.value = next.progress;
+        bar.setAttribute('aria-valuenow', String(next.progress));
+      }
+      return;
+    }
+    if (next.phase === 'loading') stop();
+    const fit = next.phase === 'running' && previous.phase === 'loading';
+    if (fit) {
+      frame = 0;
+      points = []; section = []; outside = false;
+    }
+    if (next.result) frame = next.result.frames.length - 1;
+    render(fit);
+  });
   render();
   const observer = new MutationObserver(() => { if (!container.isConnected) destroy(); });
   observer.observe(document, { childList: true, subtree: true });
@@ -487,9 +441,10 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
     disposed = true;
     observer.disconnect();
     layoutObserver.disconnect();
-    abort?.abort(); stop();
-    for (const buffer of result?.gpuDepth?.frames ?? []) buffer.destroy();
-    result = undefined;
+    unsubscribe();
+    stop();
+    controller.dispose();
+    runState = controller.getState();
     drawMap.destroy();
   }
   return {

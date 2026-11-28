@@ -469,3 +469,23 @@ including the two left out by decision.
   pendientes P1–P6 closed; open: overlay drawing **sin verificar en
   hardware** (L27), long-run tolerance evidenced only for
   neuquen-glo30-test (L30).
+
+## Report improvements (2026-11-27)
+
+Applied the read-only architecture/quality review (feature document
+`odd/tasks/report-improvements.md`; host-app theming and the phase-5
+solver-only package were left out by user decision):
+
+- bbc60e6: the verification page validates the full report (results,
+  metrics, profiles, referenced sources) and shows the unavailable state
+  for a malformed or stale `verification-report.json`.
+- fa5199d: scenario/run state moved from `mountViewer` to the DOM-free
+  `src/results/run-controller.ts`; viewer alerts show localized messages
+  per error code with the technical detail collapsed.
+- de51579: e2e waits on observable state instead of fixed sleeps; with
+  `FLOWSIM_REQUIRE_WEBGPU=1` (set in CI) GPU tests fail instead of
+  skipping; CPU/GPU parity thresholds are named constants in
+  `e2e/tolerances.ts` (values unchanged).
+
+Still open: overlay drawing **sin verificar en hardware** (CI uses
+SwiftShader), long-run tolerance evidenced only for neuquen-glo30-test.

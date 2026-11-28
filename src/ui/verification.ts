@@ -1,5 +1,6 @@
 import {
   caseIds,
+  caseMetadata,
   type CaseId,
   type VerificationReport,
   type VerificationResult,
@@ -11,21 +12,105 @@ import { verificationPlot } from "./verification-plot";
 
 const reportUrl = `${import.meta.env.BASE_URL}verification-report.json`;
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function isNumberArray(value: unknown): value is number[] {
+  return Array.isArray(value) && value.every(isFiniteNumber);
+}
+
+function isProfile(value: unknown): value is NonNullable<VerificationResult["profile"]> {
+  return isRecord(value) &&
+    typeof value.axis === "string" &&
+    typeof value.quantity === "string" &&
+    typeof value.unit === "string" &&
+    isNumberArray(value.x) &&
+    isNumberArray(value.numeric) &&
+    isNumberArray(value.analytic) &&
+    value.x.length > 0 &&
+    value.x.length === value.numeric.length &&
+    value.x.length === value.analytic.length;
+}
+
+function isMetric(value: unknown): value is VerificationResult["metrics"][number] {
+  return isRecord(value) &&
+    typeof value.id === "string" &&
+    (value.value === null || isFiniteNumber(value.value)) &&
+    isFiniteNumber(value.tolerance) &&
+    typeof value.unit === "string" &&
+    typeof value.pass === "boolean";
+}
+
+function isResult(value: unknown): value is VerificationResult {
+  if (!isRecord(value)) return false;
+  const { resolution, fixedSteps } = value;
+  return caseIds.some((id) => id === value.case) &&
+    (value.backend === "cpu" || value.backend === "gpu") &&
+    (value.order === 1 || value.order === 2) &&
+    isRecord(resolution) &&
+    isFiniteNumber(resolution.nx) && isFiniteNumber(resolution.ny) &&
+    isFiniteNumber(resolution.dx) && isFiniteNumber(resolution.dy) &&
+    isNumberArray(value.times) && value.times.length > 0 &&
+    (fixedSteps === undefined ||
+      (isRecord(fixedSteps) && isFiniteNumber(fixedSteps.count) && isFiniteNumber(fixedSteps.dt))) &&
+    Array.isArray(value.metrics) && value.metrics.every(isMetric) &&
+    (value.profile === null || isProfile(value.profile)) &&
+    (value.convergenceRate === null || isFiniteNumber(value.convergenceRate)) &&
+    typeof value.acceptanceResolution === "boolean" &&
+    typeof value.pass === "boolean" &&
+    (value.error === undefined || typeof value.error === "string");
+}
+
 export async function loadVerificationReport(): Promise<VerificationReport> {
   const response = await fetch(reportUrl);
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  const report: VerificationReport = await response.json();
+  const report: unknown = await response.json();
   if (
+    !isRecord(report) ||
     report.schemaVersion !== 1 ||
+    typeof report.date !== "string" ||
     !Number.isFinite(Date.parse(report.date)) ||
     typeof report.commitSha !== "string" ||
-    !["fast", "full"].includes(report.mode) ||
+    (report.mode !== "fast" && report.mode !== "full") ||
+    typeof report.pass !== "boolean" ||
+    typeof report.gatePassed !== "boolean" ||
     !Array.isArray(report.results) ||
-    !report.sources
+    !report.results.every(isResult) ||
+    !isRecord(report.sources)
   ) {
     throw new Error("Invalid verification report");
   }
-  return report;
+
+  const referencedCases = new Set(report.results.map((result) => result.case));
+  const sources = { ...report.sources, ...caseMetadata };
+  for (const id of caseIds) {
+    const entry = report.sources[id];
+    if (isRecord(entry) && typeof entry.source === "string" && typeof entry.url === "string") {
+      sources[id] = {
+        ...entry,
+        name: typeof entry.name === "string" ? entry.name : caseMetadata[id].name,
+        source: entry.source,
+        url: entry.url,
+      };
+    } else if (referencedCases.has(id) && id !== "ritter" && id !== "rain") {
+      throw new Error("Invalid verification report");
+    }
+  }
+  return {
+    schemaVersion: report.schemaVersion,
+    commitSha: report.commitSha,
+    date: report.date,
+    mode: report.mode,
+    sources,
+    results: report.results,
+    pass: report.pass,
+    gatePassed: report.gatePassed,
+  };
 }
 
 export interface ReportSelection {
