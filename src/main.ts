@@ -83,7 +83,7 @@ function render(): void {
     link.href = `${base}viewer?lang=${language}`;
     actions.append(link);
   }
-  if (!isViewer && !isVerification && !isChannel) {
+  if (!isChannel) {
     const link = element("a", t.channel, "pill");
     link.href = `${base}channel?lang=${language}`;
     actions.append(link);

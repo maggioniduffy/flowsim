@@ -8,7 +8,7 @@ test("opens the measured report and compares analytic profiles in both languages
   await expect(page.getByRole("table")).toContainText("Caudal unitario máximo");
   await expect(page.getByText("caso sintético", { exact: false })).toBeVisible();
   await expect(page.getByRole("link", { name: "Delestre et al. (2013), SWASHES" })).toBeVisible();
-  await expect(page.getByRole("img", { name: /Calado.*Numérico, Analítico/ })).toBeVisible();
+  await expect(page.getByRole("img", { name: /Tirante.*Numérico, Analítico/ })).toBeVisible();
 
   await page.getByRole("button", { name: "Stoker" }).click();
   const simulation = page.getByRole("combobox", { name: "Simulación" });

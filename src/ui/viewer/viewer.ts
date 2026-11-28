@@ -151,13 +151,13 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
     renderMap();
   }
   function renderMap(fit = false): void {
-    const { built, result, dry } = runState;
-    drawMap(built, result, frame, quantity, dry, language, theme, fit, points, section);
+    const { built, result, dry, demo } = runState;
+    drawMap(built, result, frame, quantity, dry, language, theme, demo, fit, points, section);
     renderCharts();
     renderTimeline(timeline, language, result?.times ?? [], frame, timer !== undefined, seek, toggle);
   }
   function renderCharts(): void {
-    const { built, result } = runState;
+    const { built, result, demo } = runState;
     const t = viewerStrings[language];
     const scroll = { points: panes.points.scrollTop, section: panes.section.scrollTop };
     const root = panes.points, sectionRoot = panes.section;
@@ -168,7 +168,7 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
       sectionRoot.append(element('p', t.noRun, 'muted'));
       return;
     }
-    const provenance = provenanceSummary(built, t);
+    const provenance = provenanceSummary(built, t, demo);
     if (points.length) {
       points.forEach((point, index) => {
         const sample = pointSeries(result!, built!, ...point);
@@ -181,8 +181,16 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
             cursorX: result!.times[frame] / 60,
             series: [{ name, style: 'water', values: values.map((v, i) => [sample.times[i] / 60, v]) }] }));
         }
-        const maxTime = sample.max.h >= Math.fround(TIME_OF_MAX_MIN_DEPTH) ? formatTime(sample.max.tMaxH) : '—';
-        card.append(element('p', `${t.envelope}: ${t.depth} ${fmt(sample.max.h)} · ${t.speed} ${fmt(sample.max.speed)} · ${t.unitQ} ${fmt(sample.max.unitQ)} · ${t.timeOfMax}: ${maxTime}`, 'num'),
+        const seconds = Math.round(sample.max.tMaxH);
+        const maxTime = sample.max.h >= Math.fround(TIME_OF_MAX_MIN_DEPTH)
+          ? `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
+          : '—';
+        const envelope = element('dl', undefined, 'point-envelope');
+        for (const [label, value] of [[t.maxDepth, fmt(sample.max.h)], [t.maxSpeed, fmt(sample.max.speed)],
+          [t.maxUnitQ, fmt(sample.max.unitQ)], [t.timeOfMax, maxTime]]) {
+          envelope.append(element('dt', label), element('dd', value, 'num'));
+        }
+        card.append(envelope,
           element('p', t.timeOfMaxNote),
           element('p', provenance, 'provenance-summary'), provenanceDetails(built!, t));
         const remove = element('button', t.remove, 'pill');
@@ -253,7 +261,7 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
       tabs.append(button);
       panes[name].hidden = tab !== name;
     }
-    const summary = built ? `${demo ? `${t.synthetic} · ` : ''}${provenanceSummary(built, t)}` : '';
+    const summary = built ? provenanceSummary(built, t, demo) : '';
     source.textContent = summary;
     source.title = summary;
     source.hidden = !summary;
@@ -287,7 +295,6 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
     cell.append(element('span', `${fmt(built.grid.dx)} × ${fmt(built.grid.dy)}`, 'num'), document.createTextNode(' m'));
     prov.append(grid, cell);
     if (backend) prov.append(element('p', `${t.backend}: ${backend}`));
-    if (demo) prov.append(element('p', t.synthetic));
     pane.append(prov);
     pane.scrollTop = provenanceScroll;
   }

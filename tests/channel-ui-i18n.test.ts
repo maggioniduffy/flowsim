@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { field } from "../src/ui/channel/controls";
 import { channelProfileChart } from "../src/ui/channel/profile-chart";
 import { stationFlagLabels } from "../src/ui/channel/profile-view";
-import { niceTicks } from "../src/ui/channel/axis";
+import { niceTicks } from "../src/ui/plot/axis";
 import { channelIssues, channelStrings, dictionaries } from "../src/ui/i18n";
 
 describe("channel localization", () => {
@@ -112,6 +112,9 @@ describe("channel control and legend markup", () => {
         { name: "Energy", values: [[0, 2], [1, 2]], style: "surface" },
       ],
     }) as unknown as MockElement;
+    const spans = descendants(chart, "span");
+    expect(spans.filter(({ className }) => className.split(" ").includes("channel-axis-title"))).toHaveLength(2);
+    expect(spans.some(({ className }) => className.split(" ").includes("channel-tick"))).toBe(true);
     const swatches = descendants(chart, "figcaption").flatMap((caption) => descendants(caption, "line"));
     expect(swatches.map(({ attributes }) => attributes.class)).toEqual(["max", "surface"]);
     expect(descendants(chart, "polyline").map(({ attributes }) => attributes.class)).toEqual(["max", "surface"]);
