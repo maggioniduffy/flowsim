@@ -24,7 +24,7 @@ Objective: let students do the UNC hydrology practical (1D steady gradually-vari
 | T3 | S4 | delegated: Codex Sol (one worker with T4: dependent); Astra numerical review | completa (RED 18 → GREEN; review fixes RED→GREEN 22/22) | see git log |
 | T4 | S5 | delegated: Codex Sol (with T3); Astra numerical review | completa (RED 6 → GREEN; review fixes 8/8) | see git log |
 | T5 | S6 | delegated: Codex Sol (parallel with Astra review of T3+T4, disjoint files) | completa (RED 23+3 → GREEN; channel tests 111) | 0597c89 |
-| T6 | S7 | delegated: Codex Sol (parallel with T7, disjoint) | en curso | — |
+| T6 | S7 | delegated: Codex Sol (parallel with T7, disjoint) | completa (3 review rounds, 12 fixes; RED→GREEN; 418 unit; Playwright channel/app/verification pass locally) | see git log |
 | T7 | S8 | delegated: Codex Sol (parallel with T6, disjoint) | completa (worked example run via runChannelCase; 71 identifier checks; 118 focused tests) | see git log |
 
 ## Log
@@ -44,3 +44,5 @@ Objective: let students do the UNC hydrology practical (1D steady gradually-vari
 - L13 Astra review (ctx_df30e9ba489e): S4 and S5 pass with fixes. (1) high: subcritical admissibility by global energy minimum, wrong branch on compound sections (profile.ts:204,333; jump.ts:66); (2) high: mixed solver throws on mild-to-steep with normal boundaries instead of marching from the control (jump.ts:172); (3) medium: endpoint exact force match discarded (jump.ts:90). Repros /tmp/tmp.Z51SeqZv1V. Fixes sent to the T3+T4 worker.
 - L14 Review fixes landed (new controlled mixed status). Seam check by Opus: typecheck OK, lint OK, npm test 50 files 390/390.
 - L15 Commits: T0 1a5b1da, T1 12b1ed7, T2 bcb4920, T3+T4 fbe4d2a, T5 0597c89 (T3+T4/T5 rebuilt with commit-tree so the intermediate index.ts typechecks; final tree unchanged). Follow-up for T6: CSV comment labels are English-only and the notice Spanish-only.
+- L16 (2026-11-27) User asked: "Usa /design-taste-frontend-v2-experimental /design-taste-frontend para chequear UI". App-screen inspector: 1 FAIL + 2 WARN all from the shared Arena frame (kept, host design wins). Fixes 1-8 sent to T6. Layout prompt answered "1." -> two columns from 800 px (form left, results right and sticky), stacked on phone.
+- L17 T6 closed after three coordinator review rounds (fixes 1-12, incl. two-column layout). Seam: typecheck OK, lint OK, npm test 417/418 with one timeout in tests/verification.test.ts (pre-existing 2D runner, 6.4 s under load vs 5 s limit; passes alone in 2.8 s). Playwright e2e/channel, app, verification specs pass one at a time locally. Open: CI run (branch not pushed).

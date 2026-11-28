@@ -13,7 +13,7 @@ implementation and CI are green, but those checks still need evidence.
 | 3 | Terrain and scenario: GeoTIFF / GLO-30, catchment clip, Manning map, hyetograph | completa | [plan/03-terrain-scenario.md](plan/03-terrain-scenario.md) |
 | 4 | Viewer: animated depth/velocity, max envelope, time series, cross-sections | completa (implementación; abiertas: overlay GPU **sin verificar en hardware**, tolerancia de corrida larga sólo con neuquen-glo30-test — ver log del plan 04) | [plan/04-viewer.md](plan/04-viewer.md) |
 | 5 | Integration contract: npm core package + JSON scenario/result for clima-ideas | pendiente (phase 2 passed) | [plan/05-integration.md](plan/05-integration.md) |
-| 6 | Steady 1D channel profiles (general tool) + Córdoba Manning catalogue | en curso | [plan/06-channel-profiles.md](plan/06-channel-profiles.md) |
+| 6 | Steady 1D channel profiles (general tool) + Córdoba Manning catalogue | completa (abierta: CI, rama sin publicar) | [plan/06-channel-profiles.md](plan/06-channel-profiles.md) |
 
 ## Decisions (2026-11-23)
 

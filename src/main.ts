@@ -1,5 +1,6 @@
 import type { VerificationReport } from "../verification/types";
 import { element } from "./ui/dom";
+import type { mountChannel } from "./ui/channel/page";
 import { createLogoLockup } from "./ui/logo";
 import { loadVerificationReport, verificationReportView, type ReportSelection } from "./ui/verification";
 import { verificationStrings } from "./ui/verification-i18n";
@@ -14,6 +15,7 @@ const app = root;
 const base = import.meta.env.BASE_URL;
 const isViewer = location.pathname.replace(/\/$/, "") === `${base}viewer`;
 const isVerification = location.pathname.replace(/\/$/, "") === `${base}verification`;
+const isChannel = location.pathname.replace(/\/$/, "") === `${base}channel`;
 if (isViewer) document.body.classList.add("viewer-route");
 const themePreference = matchMedia("(prefers-color-scheme: dark)");
 let manualTheme: "light" | "dark" | undefined;
@@ -24,6 +26,8 @@ let limits = "";
 let report: VerificationReport | null | undefined;
 let viewer: { update: (language: Language, theme: "light" | "dark") => void } | undefined;
 const viewerContainer = document.createElement("main");
+const channelContainer = element("main");
+let channel: ReturnType<typeof mountChannel> | undefined;
 const selection: ReportSelection = { caseId: "lake", runs: {} };
 
 function renderHome(): HTMLElement {
@@ -62,7 +66,7 @@ function render(): void {
   document.documentElement.lang = language;
   document.documentElement.dataset.theme = theme;
   document.body.dataset.gpuStatus = status;
-  document.title = isViewer ? `${t.viewer} · flowsim` : isVerification ? `${verificationStrings[language].title} · flowsim` : t.title;
+  document.title = isViewer ? `${t.viewer} · flowsim` : isVerification ? `${verificationStrings[language].title} · flowsim` : isChannel ? `${t.channel} · flowsim` : t.title;
   const activeControl = document.activeElement?.getAttribute("data-testid");
   const header = element("header", undefined, "topbar");
   const brand = element("a", undefined, "pill brand");
@@ -77,6 +81,11 @@ function render(): void {
   if (!isViewer) {
     const link = element("a", t.viewer, "pill");
     link.href = `${base}viewer?lang=${language}`;
+    actions.append(link);
+  }
+  if (!isViewer && !isVerification && !isChannel) {
+    const link = element("a", t.channel, "pill");
+    link.href = `${base}channel?lang=${language}`;
     actions.append(link);
   }
   const themeToggle = element("button", theme === "light" ? t.darkTheme : t.lightTheme, "pill");
@@ -97,11 +106,12 @@ function render(): void {
   });
   actions.append(themeToggle, toggle);
   header.append(brand, actions);
-  const view = isViewer ? viewerContainer : isVerification ? verificationReportView(report, selection, language) : renderHome();
-  if (isViewer && viewerContainer.isConnected) {
+  const view = isViewer ? viewerContainer : isVerification ? verificationReportView(report, selection, language) : isChannel ? channel?.view ?? channelContainer : renderHome();
+  if ((isViewer || isChannel) && view.isConnected) {
     app.firstElementChild?.replaceWith(header);
   } else app.replaceChildren(header, view);
   viewer?.update(language, theme);
+  channel?.update(language);
   if (activeControl === "theme-toggle") themeToggle.focus();
   if (activeControl === "language-toggle") toggle.focus();
 }
@@ -155,6 +165,11 @@ if (isViewer) {
     (result) => { report = result; render(); },
     () => { report = null; render(); },
   );
+} else if (isChannel) {
+  void import("./ui/channel/page").then(({ mountChannel }) => {
+    channel = mountChannel(language);
+    render();
+  });
 } else {
   void start();
 }

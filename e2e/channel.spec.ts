@@ -1,0 +1,107 @@
+import { readFile } from "node:fs/promises";
+import { expect, test } from "@playwright/test";
+
+test("enters and runs a rectangular channel case and downloads its station data", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/?lang=en");
+  await page.getByRole("link", { name: "Channel profiles" }).click();
+  await expect(page).toHaveURL(/\/channel\?lang=en$/);
+  await expect(page.getByRole("heading", { name: "Channel profiles" })).toBeVisible();
+  const results = page.getByRole("region", { name: "Results" });
+  await expect(results).toHaveCSS("position", "sticky");
+  await expect(results.getByRole("heading", { name: "Profile and station table" })).toBeVisible();
+  await expect(page.locator(".channel-heading").getByText(/unverified for real sites/)).toBeInViewport();
+  await expect(page.getByRole("group", { name: "Geometry", exact: true })).toHaveCSS("border-top-style", "none");
+  const geometryType = page.getByLabel("Geometry type");
+  await expect(geometryType).toBeVisible();
+  const controlRadius = await geometryType.evaluate((control) => getComputedStyle(control).borderRadius);
+  await expect(page.getByLabel("Bottom width (m)", { exact: true })).toHaveCSS("border-radius", controlRadius);
+
+  await page.getByRole("button", { name: "Calculate profiles" }).click();
+  await expect(page.getByRole("status")).toContainText("name");
+  const values = {
+    "Case name": "Rectangular test case",
+    "Data source and period": "Synthetic test inputs",
+    "Bottom width (m)": "4",
+    "Wall height (m)": "3",
+    "Manning n": "0.03",
+    "Upstream invert (m)": "0",
+    "Reach length (m)": "100",
+    "Bed slope (m/m)": "0.001",
+    "Interpolation spacing (m)": "50",
+    "Discharge (m³/s)": "2",
+    "Water surface elevation (m)": "1",
+  };
+  for (const [label, value] of Object.entries(values)) {
+    await page.getByLabel(label, { exact: true }).fill(value);
+  }
+
+  const controlFont = await page.getByLabel("Case name").evaluate((control) => getComputedStyle(control).fontFamily);
+  const numericFonts = await page.locator(".channel-editor input[type=number]").evaluateAll((inputs) =>
+    inputs.map((input) => getComputedStyle(input).fontFamily));
+  expect(new Set(numericFonts)).toEqual(new Set([controlFont]));
+  await expect(page.getByLabel("Manning n", { exact: true })).toHaveCSS("font-variant-numeric", "tabular-nums");
+
+  await page.getByRole("button", { name: "Calculate profiles" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Calculation complete." })).toBeVisible();
+  const table = page.getByRole("table", { name: "Station table" });
+  await expect(table.getByRole("row")).toHaveCount(4);
+  await expect(table.getByRole("columnheader", { name: "Chainage (m)", exact: true })).toHaveCSS("text-align", "right");
+  await expect(table.getByRole("cell", { name: "100.000", exact: true })).toHaveCSS("text-align", "right");
+  await expect(table.getByText("Converged")).toHaveCount(0);
+  await expect(table.locator(".channel-flag").filter({ hasText: "Boundary condition" })).toHaveCount(1);
+
+  const chart = page.locator(".channel-chart");
+  await expect(chart.locator(".channel-axis-title").first()).toHaveCSS("font-size", "13px");
+  await expect(chart.locator(".channel-tick").first()).toHaveCSS("font-size", "12px");
+  const water = chart.locator("polyline.water");
+  const energy = chart.locator("polyline.surface");
+  const waterStroke = await water.evaluate((mark) => getComputedStyle(mark).stroke);
+  await expect(energy).not.toHaveCSS("stroke", waterStroke);
+  await expect(energy).not.toHaveCSS("stroke-dasharray", "none");
+  const critical = chart.locator("polyline.max");
+  const criticalStroke = await critical.evaluate((mark) => getComputedStyle(mark).stroke);
+  const criticalDash = await critical.evaluate((mark) => getComputedStyle(mark).strokeDasharray);
+  await expect(energy).not.toHaveCSS("stroke", criticalStroke);
+  await expect(energy).not.toHaveCSS("stroke-dasharray", criticalDash);
+  for (const series of ["max", "surface"]) {
+    const mark = chart.locator(`polyline.${series}`);
+    const swatch = chart.locator(`.channel-chart-swatch line.${series}`);
+    for (const property of ["stroke", "stroke-dasharray", "stroke-linecap"]) {
+      const value = await mark.evaluate((node, name) => getComputedStyle(node).getPropertyValue(name), property);
+      await expect(swatch).toHaveCSS(property, value);
+    }
+  }
+  const provenance = results.locator("h2 + .channel-source");
+  await expect(provenance).toBeInViewport();
+  await expect(provenance).toContainText("Synthetic test inputs");
+  await expect(provenance).toContainText("unverified for real sites");
+  await expect(table.getByRole("cell", { name: "100.000", exact: true })).toBeVisible();
+  await expect(page.getByText("Synthetic test inputs", { exact: true })).toBeVisible();
+
+  const pendingDownload = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download profile CSV" }).click();
+  const csv = await pendingDownload;
+  expect(csv.suggestedFilename()).toBe("rectangular-test-case-q2.csv");
+  expect(await readFile(await csv.path(), "utf8")).toContain("Chainage [m],Discharge [m3/s]");
+
+  await page.getByTestId("language-toggle").click();
+  await expect(page.getByRole("table", { name: "Tabla de estaciones" })).toBeVisible();
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.getByTestId("theme-toggle").click();
+  const spanishResults = page.getByRole("region", { name: "Resultados" });
+  await expect(spanishResults).toHaveCSS("position", "static");
+  await expect(spanishResults.locator("h2 + .channel-source")).toContainText("sin verificar para sitios reales");
+  await expect(chart.locator(".channel-axis-title").first()).toHaveCSS("font-size", "13px");
+  await expect(chart.locator(".channel-tick").first()).toHaveCSS("font-size", "12px");
+  const stationRegion = page.getByRole("region", { name: "Tabla de estaciones" });
+  const firstColumn = stationRegion.getByRole("columnheader", { name: "Progresiva (m)", exact: true });
+  await expect(firstColumn).toBeVisible();
+  await stationRegion.focus();
+  await expect(stationRegion).toBeFocused();
+  const firstLeft = await firstColumn.evaluate((cell) => cell.getBoundingClientRect().left);
+  await stationRegion.press("ArrowRight");
+  await expect.poll(() => stationRegion.evaluate((node) => node.scrollLeft)).toBeGreaterThan(0);
+  await expect.poll(() => firstColumn.evaluate((cell) => cell.getBoundingClientRect().left)).toBeCloseTo(firstLeft, 0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+});

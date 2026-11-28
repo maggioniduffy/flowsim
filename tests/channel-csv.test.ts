@@ -19,12 +19,15 @@ describe("channel profile CSV", () => {
     const csv = channelProfileCsv(channelCase, runChannelCase(channelCase)[0], language);
     const lines = csv.trimEnd().split("\r\n");
     expect(lines.filter((line) => !line.startsWith("#"))[0]).toBe(header);
-    expect(lines).toContain('# Case,"Rectangle, ""test"""');
-    expect(lines).toContain('# Provenance,"Synthetic, measured nowhere"');
-    expect(lines).toContain("# Provenance,Analytic verification");
-    expect(lines).toContain("# Notice,datos ingresados por el usuario");
-    expect(lines.find((line) => line.startsWith("# Solver,"))).toContain("arithmetic");
-    expect(lines).toContain("# Jump,none");
+    const [caseLabel, provenance, solver, jump, notice, noticeText] = language === "es"
+      ? ["Caso", "Procedencia", "Método de cálculo", "Resalto", "Aviso", "datos ingresados por el usuario"]
+      : ["Case", "Provenance", "Solver", "Jump", "Notice", "user-entered data"];
+    expect(lines).toContain(`# ${caseLabel},"Rectangle, ""test"""`);
+    expect(lines).toContain(`# ${provenance},"Synthetic, measured nowhere"`);
+    expect(lines).toContain(`# ${provenance},Analytic verification`);
+    expect(lines).toContain(`# ${notice},${noticeText}`);
+    expect(lines.find((line) => line.startsWith(`# ${solver},`))).toContain("arithmetic");
+    expect(lines).toContain(`# ${jump},none`);
     expect(lines.at(-1)?.split(",")).toEqual([
       "10.000", "3.000", "10.000", "12.000", "10.294", "12.003", expect.stringMatching(/^0\.\d{6}$/),
       "0.250", "12.000", "6.000", "0.056", "subcritical", "boundary",
@@ -65,6 +68,9 @@ describe("channel profile CSV", () => {
     const csv = channelProfileCsv(channelCase, result, "en");
     expect(csv).toContain("# Control,interior critical control at 4.000 m\r\n");
     expect(csv).not.toContain("# Jump,");
+    const spanish = channelProfileCsv(channelCase, result, "es");
+    expect(spanish).toContain("# Control crítico,interior critical control at 4.000 m\r\n");
+    expect(spanish).not.toContain("# Resalto,");
     const rows = csv.trimEnd().split("\r\n").filter((line) => !line.startsWith("#")).slice(1);
     expect(rows.map((row) => row.split(",")[0])).toEqual(["0.000", "2.000", "4.000", "6.000", "8.000"]);
     expect(rows[2]).toContain(",critical,boundary");

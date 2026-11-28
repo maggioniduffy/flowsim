@@ -1,6 +1,6 @@
 # Phase 6 — Steady 1D channel profiles
 
-State: **en curso** (started 2026-11-27). Feature doc: odd/tasks/channel-profiles.md.
+State: **completa** (2026-11-27; abierta: CI en GitHub Actions, la rama no se publicó). Feature doc: odd/tasks/channel-profiles.md.
 
 Original, general-purpose 1D steady gradually-varied-flow module for public
 use (motivated by, but not specific to, the UNC hydrology course). Textbook hydraulics only (Chow 1959,
@@ -41,3 +41,4 @@ Separate typed case in src/channel/; ScenarioV0 is unchanged.
 - 2026-11-27: phase planned and approved; T0 and T1 started in parallel.
 - 2026-11-27: user: cases are entered in the app; exercise fixtures dropped.
 - 2026-11-27: user: general public tool, not course-specific; no course presets or wording.
+- 2026-11-27: T0-T7 done; numerical review by an independent worker (3 findings fixed); UI reviewed with the app-screen taste check in 3 rounds. Local: typecheck, lint, 418 unit (one pre-existing timeout under load), Playwright channel/app/verification.

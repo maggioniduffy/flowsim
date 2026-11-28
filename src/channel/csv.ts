@@ -17,6 +17,17 @@ const HEADERS = {
   ],
 };
 
+const METADATA = {
+  es: {
+    case: "Caso", provenance: "Procedencia", solver: "Método de cálculo",
+    jump: "Resalto", control: "Control crítico", notice: "Aviso", userData: "datos ingresados por el usuario",
+  },
+  en: {
+    case: "Case", provenance: "Provenance", solver: "Solver",
+    jump: "Jump", control: "Control", notice: "Notice", userData: "user-entered data",
+  },
+};
+
 const format = new Intl.NumberFormat("en-US", { useGrouping: false, minimumFractionDigits: 3, maximumFractionDigits: 3 });
 const slopeFormat = new Intl.NumberFormat("en-US", { useGrouping: false, minimumFractionDigits: 6, maximumFractionDigits: 6 });
 
@@ -46,27 +57,27 @@ function stationRecord(row: ProfileRow): string {
 function profileTable(result: ChannelCaseResult): {
   rows: readonly ProfileRow[];
   friction: string;
-  summary: readonly [label: "Jump" | "Control", text: string];
+  summary: readonly [label: "jump" | "control", text: string];
 } {
   if (result.regime !== "mixed") {
-    return { rows: result.profile.rows, friction: result.profile.frictionMethod, summary: ["Jump", "none"] };
+    return { rows: result.profile.rows, friction: result.profile.frictionMethod, summary: ["jump", "none"] };
   }
   const { profile } = result;
   const friction = profile.subcritical.frictionMethod;
   if (profile.status === "unresolved") {
     return {
       rows: [...profile.supercritical.rows, ...profile.subcritical.rows],
-      friction, summary: ["Jump", `unresolved (${profile.reason}); rows are the supercritical and subcritical sweeps in that order`],
+      friction, summary: ["jump", `unresolved (${profile.reason}); rows are the supercritical and subcritical sweeps in that order`],
     };
   }
   if (profile.status === "controlled") {
     const locations = profile.criticalControls.map(({ chainage }) => `${csvNumber(chainage)} m`);
-    return { rows: profile.rows, friction, summary: ["Control", `interior critical control at ${locations.join(", ")}`] };
+    return { rows: profile.rows, friction, summary: ["control", `interior critical control at ${locations.join(", ")}`] };
   }
   const { chainage, headLoss, normalizedForceMismatch } = profile.jump;
   return {
     rows: profile.rows, friction,
-    summary: ["Jump", `resolved at ${csvNumber(chainage)} m; head loss ${csvNumber(headLoss)} m; normalized force mismatch ${csvNumber(normalizedForceMismatch, true)}`],
+    summary: ["jump", `resolved at ${csvNumber(chainage)} m; head loss ${csvNumber(headLoss)} m; normalized force mismatch ${csvNumber(normalizedForceMismatch, true)}`],
   };
 }
 
@@ -78,12 +89,13 @@ export function channelProfileCsv(
   const { contractionCoefficient, expansionCoefficient } = channelCase.solver;
   const boundaries = JSON.stringify(channelCase.boundaries);
   const settings = `regime=${result.regime}; friction=${friction}; contraction=${contractionCoefficient ?? "solver default"}; expansion=${expansionCoefficient ?? "solver default"}; spacing=${channelCase.spacing} m; boundaries=${boundaries}`;
+  const labels = METADATA[language];
   return [
-    ...comments("Case", channelCase.name),
-    ...comments("Provenance", channelCase.provenance),
-    ...comments("Solver", settings),
-    ...comments(...summary),
-    ...comments("Notice", "datos ingresados por el usuario"),
+    ...comments(labels.case, channelCase.name),
+    ...comments(labels.provenance, channelCase.provenance),
+    ...comments(labels.solver, settings),
+    ...comments(labels[summary[0]], summary[1]),
+    ...comments(labels.notice, labels.userData),
     csvRecord(HEADERS[language]),
     ...rows.map(stationRecord),
     "",
