@@ -406,7 +406,7 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
     if (result?.intervalGrown) {
       runBlock.append(element('p', `${t.interval}: ${fmt(result.snapshotIntervalS)} s`, 'rail-meta'));
     }
-    rail.append(element('p', t.intro, 'rail-intro'), scenario, runBlock);
+    rail.append(scenario, runBlock);
     if (result) {
       const view = block(t.view);
       view.append(control, element('p', t[`hint_${quantity}`], 'rail-hint'), tools);
@@ -417,6 +417,7 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
       }
       rail.append(view);
     }
+    rail.append(element('p', t.intro, 'rail-intro'));
     renderResults();
     renderMap(fit);
   }
@@ -441,6 +442,7 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
     render(fit);
   });
   render();
+  void controller.load(buildDemo, true);
   const observer = new MutationObserver(() => { if (!container.isConnected) destroy(); });
   observer.observe(document, { childList: true, subtree: true });
   function destroy(): void {

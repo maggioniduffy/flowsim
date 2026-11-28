@@ -290,10 +290,11 @@ body.viewer-route { height: 100dvh; overflow: hidden; }
 .viewer-rail, .viewer-results, .viewer-map-card { border-radius: var(--radius-card); }
 .shell-timeline { border-radius: 16px; }
 .viewer-rail {
-  display: grid;
-  align-content: start;
+  display: flex;
+  flex-direction: column;
   gap: var(--space-3);
   min-height: 0;
+  margin-right: var(--space-2);
   padding: var(--space-3);
   overflow: auto;
   background: var(--surface);
@@ -417,7 +418,7 @@ body.viewer-route { height: 100dvh; overflow: hidden; }
 .line-chart { margin: 0; min-width: 0; }
 .line-chart figcaption { display: flex; flex-wrap: wrap; gap: var(--space-2); font-size: 13px; }
 .chart-key { white-space: nowrap; }
-.rail-intro { margin: 0 0 var(--space-2); font-size: 13px; color: var(--text-muted); }
+.rail-intro { margin: auto 0 0; font-size: 12px; color: var(--text-muted); }
 .rail-hint { margin: var(--space-1) 0 var(--space-2); font-size: 12px; color: var(--text-muted); }
 .line-chart svg { display: block; width: 100%; height: auto; }
 .line-chart line { stroke: var(--border); }
@@ -437,7 +438,7 @@ body.viewer-route { height: 100dvh; overflow: hidden; }
 
 @media (max-width: 800px) {
   .viewer-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, auto) minmax(0, 1fr) 10px var(--rh); }
-  .viewer-rail { max-height: 72px; display: flex; flex-wrap: nowrap; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); overflow-x: auto; overflow-y: hidden; overflow-wrap: normal; }
+  .viewer-rail { max-height: 72px; margin-right: 0; flex-direction: row; flex-wrap: nowrap; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); overflow-x: auto; overflow-y: hidden; overflow-wrap: normal; }
   .rail-block { display: flex; flex: none; align-items: center; gap: var(--space-2); }
   .rail-block h2 { display: none; }
   .viewer-rail .segmented { display: inline-flex; flex-wrap: nowrap; width: auto; }
@@ -453,7 +454,8 @@ body.viewer-route { height: 100dvh; overflow: hidden; }
   .timeline-row { flex-wrap: wrap; }
   .replay-range { flex: 1 0 100%; order: 1; }
   .replay-time { min-width: 0; margin-left: auto; }
-  .viewer-rail .rail-intro, .viewer-rail .rail-block p.rail-hint { flex: 0 0 220px; margin: 0; font-size: 12px; line-height: 1.3; white-space: normal; }
+  .viewer-rail .rail-intro { display: none; }
+  .viewer-rail .rail-block p.rail-hint { flex: 0 0 220px; margin: 0; font-size: 12px; line-height: 1.3; white-space: normal; }
 }
 
 .gpu-depth-overlay,
