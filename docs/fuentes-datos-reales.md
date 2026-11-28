@@ -95,6 +95,32 @@ Truco: recortá el ráster de clases al bbox de la cuenca con GDAL y verificá q
 no quede **nodata adentro**, porque `classManning` cuenta esas celdas como “sin
 clase” y falla.
 
+### Catálogo UNC para tres tramos de Córdoba
+
+El [catálogo de Manning](../src/terrain/manning-catalog.ts) reúne los controles
+del Río Suquía en el Centro Cívico, el Río Cosquín y el Río San Antonio.
+Conserva el coeficiente, la incertidumbre reportada, la configuración y
+la tabla de cada control, junto con la comparación de la Tabla 9 cuando
+corresponde. Los datos provienen de Grosso Ribero, Olivieri, Viotti (2026),
+informe UNC, no publicado. Los valores quedan **sin verificar fuera de los
+tramos del informe**.
+
+La Tabla 9 no indica a qué configuración corresponde; se asocia a la
+configuración cuyos valores de BaRatinAGE coinciden (Tablas 3, 5 y 6).
+Esa asociación es una inferencia, **sin verificar**.
+
+Son controles de curvas de gasto 1D con valores promediados por sección.
+Sirven como rango inicial para asignar rugosidad a las celdas 2D de cauce y
+margen, cuya calibración requiere observaciones propias. Con
+`uncManningClassTable`, cada código del ráster se vincula explícitamente a
+una clave del catálogo, como `t2-c1` para el control 1 de la Tabla 2.
+En la salida de `classManning`, `verified` indica la presencia de una fuente.
+
+Para el control 1 del Río San Antonio, el valor de BaRatinAGE es `0.05` en
+la Tabla 6 y `0.005` en la Tabla 9. La discrepancia sigue sin resolverse.
+El catálogo conserva ambos valores y la función de asignación usa el de
+la Tabla 6.
+
 ---
 
 ## 3. Polígono de cuenca real

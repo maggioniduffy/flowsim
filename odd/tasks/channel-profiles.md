@@ -1,0 +1,37 @@
+# Feature: steady 1D channel profiles + Córdoba Manning catalogue
+
+Objective: let students do the UNC hydrology practical (1D steady gradually-varied flow, Ex1–Ex4) in flowsim, and add a provenance-bearing Manning catalogue from the UNC report. Branch: feat/channel-profiles. Delivery: ask-on-risk, chain strategy stacked-to-main (user, 2026-11-27); forecast ≈ 2000+ authored lines. Runner: vitest (single-threaded, focused files), Playwright one spec at a time; full suite in GitHub Actions.
+
+## Specs
+
+- S1 (T0) User request: "Uso recomendado en flowsim: tomar esos rangos como n de cauce y margen para esos tres tramos, cargados con el mapa de clases que ya existe (src/terrain/manning.ts). Se citaría como \"Grosso Ribero, Olivieri, Viotti (2026), informe UNC, no publicado\". Fuera de esos tramos los valores quedarían marcados \"sin verificar\", como pide el CLAUDE.md." + "Ok eso". Values: report Tablas 2–9 (transcribed in L3).
+- S2 (T1) Cross-section geometry: station–elevation sections, bank stations, n breakpoints, reach lengths, rectangular/trapezoidal generators, interpolation at a given spacing preserving breaks; section hydraulics A, P, T, subdivided K, α, β, Sf=(Q/K)², specific energy, specific force.
+- S3 (T2) Critical and normal depth, compound-section safe, flags for multiple minima.
+- S4 (T3) Standard step single regime; boundaries known WS, normal depth from slope, critical depth; flagged fallbacks.
+- S5 (T4) Mixed regime + hydraulic jump by specific force.
+- S6 (T5) General user-entered case (no fixed exercise geometry): the user enters geometry (prismatic generator or section table), lengths, slopes, n, discharges and boundaries; case serialises to/from JSON; CSV export of the station table; direct-step worksheet. Regression uses manufactured cases, not exercise fixtures. User: "No te enrosques, la app es general, si necesitan hacer eso, tendran los datos seguro. Que se puedan ingresar en la app".
+- S7 (T6) UI page (es first, en), profile chart, station table, CSV download, Arena tokens, one Playwright spec.
+- S8 (T7) README + student guide, limitations.
+- Verification gate (frozen): see plan/06-channel-profiles.md "Exit criteria".
+
+## Tasks
+
+| ID | Specs | Route | Status | Commit |
+|----|-------|-------|--------|--------|
+| T0 | S1 | delegated: Codex Sol (role override), parallel with T1 | en curso | — |
+| T1 | S2 | delegated: Codex Sol (role override), parallel with T0 | en curso | — |
+| T2 | S3 | delegated: Codex Sol | pendiente | — |
+| T3 | S4 | delegated: Codex Sol; Astra numerical review | pendiente | — |
+| T4 | S5 | delegated: Codex Sol; Astra numerical review | pendiente | — |
+| T5 | S6 | delegated: Codex Sol | pendiente | — |
+| T6 | S7 | delegated: Codex Sol | pendiente | — |
+| T7 | S8 | delegated: Codex Sol | pendiente | — |
+
+## Log
+
+- L1 (2026-11-27) User request: "Hace un plan para que flowsim pueda reemplazar a HEC-RAS en el practico" / quoted recommendation (S1) / "Ok eso" / "Siempre con /orchestration". Plan approved 2026-11-27.
+- L2 Analysis: practical = 1D steady GVF over sections (2026_Clase HEC-RAS.pdf pp. 15–27); flowsim is 2D transient only (src/core/scenario.ts:14-17). Design: Astra spec (dispatch ctx_5bbf730c114a), summarised in plan/06.
+- L3 UNC report (Grosso Ribero, Olivieri, Viotti, Córdoba, agosto 2026, unpublished), BaRatinAGE control n ± uncertainty: T2 Suquía cfg1 0.025±0.010, 0.035±0.01, 0.035±0.01; T3 Suquía cfg2 0.025±0.010, 0.04±0.01, 0.04±0.01; T4 Cosquín cfg1 0.03±0.01, 0.04±0.01, 0.04±0.01; T5 Cosquín cfg2 0.05±0.03, 0.04±0.02, 0.03±0.01; T6 San Antonio cfg1 0.05±0.01, 0.03±0.01, 0.1±0.05, 0.1±0.05; T7 San Antonio cfg2 0.05±0.01, 0.05±0.01; T8 San Antonio cfg3 0.04±0.05, 0.07±0.05. Table 9 (BaRatinAGE / piecewise Manning formula): Suquía 0.025/0.03, 0.04/0.015, 0.04/0.017; Cosquín 0.05/0.2, 0.04/0.06, 0.03/0.046; San Antonio 0.005/0.03, 0.03/0.033, 0.1/0.037, 0.1/0.045. Table 9 San Antonio control 1 (0.005) contradicts Table 6 (0.05): flag, do not resolve. No coordinates in report.
+- L4 Finding: classManning sets verified = source non-empty (src/terrain/manning.ts:34). T0 must not change that shared behaviour; catalogue sources carry the "sin verificar" wording explicitly.
+- L5 (2026-11-27) User answer to chain strategy prompt: "1" → stacked-to-main. Slice plan: PR1 = T0 + phase docs; PR2 = T1–T2; PR3 = T3–T4; PR4 = T5; PR5 = T6–T7 (each based on the previous). Exercise geometry still pending from user.
+- L6 (2026-11-27) User: "No te enrosques, la app es general, si necesitan hacer eso, tendran los datos seguro. Que se puedan ingresar en la app". S6 rewritten: user-entered cases, no Ex1–Ex4 fixtures; T5 unblocked.
