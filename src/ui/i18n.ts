@@ -6,6 +6,7 @@ export const dictionaries = {
     lightTheme: "Tema claro",
     title: "flowsim",
     language: "English",
+    gpuDiagnostic: "Diagnóstico WebGPU",
     checking: "Comprobando WebGPU…",
     available: "WebGPU disponible",
     fallback:
@@ -23,6 +24,7 @@ export const dictionaries = {
     lightTheme: "Light theme",
     title: "flowsim",
     language: "Español",
+    gpuDiagnostic: "WebGPU diagnostic",
     checking: "Checking WebGPU…",
     available: "WebGPU available",
     fallback:

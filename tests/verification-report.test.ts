@@ -37,11 +37,15 @@ function serveReport(body: unknown): void {
 class TestNode {
   children: (TestNode | string)[] = [];
   attributes: Record<string, string> = {};
+  className = "";
   textContent = "";
   href = "";
 
   constructor(readonly tag: string) {}
   append(...children: (TestNode | string)[]) { this.children.push(...children); }
+  insertBefore(child: TestNode, before: TestNode | null) {
+    this.children.splice(before === null ? this.children.length : this.children.indexOf(before), 0, child);
+  }
   replaceChildren(...children: TestNode[]) { this.children = children; }
   setAttribute(name: string, value: string) { this.attributes[name] = value; }
   addEventListener() { /* These tests inspect the initial render. */ }
@@ -89,8 +93,13 @@ it("loads the shipped report and renders a source link for every case", async ()
 
   for (const caseId of cases) {
     const view = renderReport(loaded, "es", caseId);
-    expect(view.find("h2")[0]?.textContent).toBe(verificationStrings.es.cases[caseId].name);
-    expect(view.find("a")).toContainEqual(
+    const rail = view.find("aside")[0];
+    expect(rail?.className).toBe("viewer-rail");
+    expect(rail?.find("h1")[0]?.textContent).toBe(verificationStrings.es.title);
+    expect(rail?.find("select")).toHaveLength(1);
+    const header = view.find("header")[0];
+    expect(header?.find("h2")[0]?.textContent).toBe(verificationStrings.es.cases[caseId].name);
+    expect(header?.find("a")).toContainEqual(
       expect.objectContaining({ href: loaded.sources[caseId].url }),
     );
   }

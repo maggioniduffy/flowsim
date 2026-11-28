@@ -175,19 +175,24 @@ export function verificationReportView(
   report: VerificationReport | null | undefined,
   selection: ReportSelection,
   language: Language,
+  diagnostic?: HTMLElement,
 ): HTMLElement {
   const t = verificationStrings[language];
-  const view = element("main");
-  const title = element("h1", t.title);
-  view.append(title);
+  const view = element("main", undefined, "verification-layout");
+  const rail = element("aside", undefined, "viewer-rail");
+  rail.append(element("h1", t.title));
+  const content = element("section", undefined, "card case-card");
+  view.append(rail, content);
+  if (diagnostic) rail.append(diagnostic);
   if (!report) {
     const status = element("p", report === undefined ? t.loading : t.unavailable, "notice");
     status.setAttribute("role", "status");
-    view.append(status);
+    content.append(status);
     return view;
   }
 
-  const summary = element("div", undefined, "report-summary");
+  const summary = element("section", undefined, "rail-block");
+  summary.append(element("h2", t.report));
   let message: string = t.gateBlocked;
   if (report.mode === "fast") message = report.pass ? t.quickPassed : t.quickFailed;
   else if (report.gatePassed) message = t.gatePassed;
@@ -206,18 +211,26 @@ export function verificationReportView(
   download.download = "verification-report.json";
   provenance.append(report.mode === "fast" ? t.quick : t.full, " · ", date, " UTC · ", commit, " · ", download);
   summary.append(provenance);
-  view.append(summary);
+  rail.insertBefore(summary, diagnostic ?? null);
 
   const cases = caseIds.filter((id) => report.results.some((result) => result.case === id));
   if (!cases.length) {
-    view.append(element("p", t.unavailable));
+    content.append(element("p", t.unavailable));
     return view;
   }
   if (!cases.includes(selection.caseId)) selection.caseId = cases[0];
+  const caseSelector = element("section", undefined, "rail-block");
   const tabs = element("div", undefined, "segmented");
   tabs.setAttribute("role", "group");
   tabs.setAttribute("aria-label", t.synthetic);
-  const content = element("section", undefined, "card case-card");
+  caseSelector.append(element("h2", t.caseSelector), tabs);
+  const runControl = element("section", undefined, "rail-block run-control");
+  const runHeading = element("h2");
+  const runLabel = element("label", t.run);
+  runLabel.htmlFor = "verification-run";
+  runHeading.append(runLabel);
+  rail.insertBefore(caseSelector, diagnostic ?? null);
+  rail.insertBefore(runControl, diagnostic ?? null);
   content.setAttribute("aria-labelledby", "case-name");
   const buttons = cases.map((id) => {
     const button = element("button", t.cases[id].short);
@@ -245,8 +258,8 @@ export function verificationReportView(
     source.href = report.sources[id].url;
     const caseSource = element("p", undefined, "muted");
     caseSource.append(`${t.synthetic} · ${t.source} `, source);
-    const runControl = element("label", t.run, "run-control");
     const picker = element("select");
+    picker.id = "verification-run";
     for (const [index, run] of runs.entries()) {
       const label = `${run.backend.toUpperCase()} · ${t.order} ${run.order} · ${run.resolution.nx} × ${run.resolution.ny}`;
       const option = element("option", label);
@@ -297,16 +310,13 @@ export function verificationReportView(
       selection.runs[id] = picker.selectedIndex;
       renderRun();
     });
-    runControl.append(picker);
-    const caseTitle = element("div");
-    caseTitle.append(name, caseSource);
+    runControl.replaceChildren(runHeading, picker);
     const header = element("header", undefined, "case-header");
-    header.append(caseTitle, runControl);
+    header.append(name, caseSource);
     content.replaceChildren(header, resultArea);
     renderRun();
   }
 
-  view.append(tabs, content);
   renderCase();
   return view;
 }

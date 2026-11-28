@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 test("opens the measured report and compares analytic profiles in both languages", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("link", { name: "Verificación" }).click();
+  await expect(page.locator(".viewer-rail")).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Verificación del solver");
   await expect(page.getByRole("heading", { name: "Lago en reposo" })).toBeVisible();
   await expect(page.getByRole("table")).toContainText("Caudal unitario máximo");
@@ -44,5 +45,5 @@ test("keeps the report usable in dark theme at the mobile breakpoint", async ({ 
 test("indicates an unavailable report when the report request fails", async ({ page }) => {
   await page.route("**/verification-report.json", (route) => route.abort());
   await page.goto("/verification");
-  await expect(page.getByRole("status")).toHaveText("Informe de verificación no disponible.");
+  await expect(page.getByRole("status").filter({ hasText: "Informe de verificación" })).toHaveText("Informe de verificación no disponible.");
 });
