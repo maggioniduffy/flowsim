@@ -224,6 +224,32 @@ test('loads a GLO-30 scenario through the proxy', async ({ page }) => {
   await expect(page.getByTestId('provenance')).toContainText('produced using Copernicus WorldDEM-30');
 });
 
+test('loads a dropped scenario and indicates the viewer drop target', async ({ page }) => {
+  const { DEMO_SCENARIO } = await import('../src/demo/demo-scenario');
+  await page.goto('/viewer');
+  await expect(page.getByRole('status').filter({ hasText: 'Ejecución completada' })).toBeVisible({ timeout: 180000 });
+  const rail = page.locator('.viewer-rail');
+  const json = JSON.stringify(DEMO_SCENARIO);
+  const emptyTransfer = await page.evaluateHandle(() => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(['{}'], 'drag.json', { type: 'application/json' }));
+    return transfer;
+  });
+  expect(await emptyTransfer.evaluate((transfer: DataTransfer) => Array.from(transfer.types))).toContain('Files');
+  await rail.dispatchEvent('dragenter', { dataTransfer: emptyTransfer });
+  await expect(rail).toHaveClass(/is-dragover/);
+  await expect(rail).toHaveAttribute('data-drop-label', 'Soltar aquí el JSON y los rásters');
+  await rail.dispatchEvent('dragleave', { dataTransfer: emptyTransfer });
+  await expect(rail).not.toHaveClass(/is-dragover/);
+  const transfer = await page.evaluateHandle((content) => {
+    const data = new DataTransfer();
+    data.items.add(new File([content], 'scenario.json', { type: 'application/json' }));
+    return data;
+  }, json);
+  await rail.dispatchEvent('drop', { dataTransfer: transfer });
+  await expect(rail.locator('.viewer-file-name')).toHaveText('scenario.json');
+});
+
 test('GPU depth overlay renders the demo or falls back to the bitmap', async ({ page }) => {
   test.setTimeout(300_000);
   const errors: string[] = [];

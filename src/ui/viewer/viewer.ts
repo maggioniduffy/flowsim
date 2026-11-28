@@ -14,6 +14,7 @@ import { clampSplit, splitFromKey, splitFromPointer } from './layout';
 import { quantities, TIME_OF_MAX_MIN_DEPTH, type Quantity } from './quantities';
 import { formatTime, renderTimeline } from './timeline';
 import { provenanceDetails, provenanceSummary } from './provenance';
+import { attachDropZone } from '../drop-zone';
 
 type Theme = 'light' | 'dark';
 type Context = { language: Language; theme: Theme };
@@ -39,6 +40,12 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
   let timer: ReturnType<typeof setInterval> | undefined;
   const layout = element('div', undefined, 'viewer-layout');
   const rail = element('nav', undefined, 'viewer-rail');
+  attachDropZone(rail, {
+    accept: (file) => /\.(json|tif|tiff)$/i.test(file.name),
+    onFiles: loadFiles,
+    isDisabled: () => runState.phase === 'running' || runState.phase === 'loading',
+    label: () => viewerStrings[language].dropFiles,
+  });
   const mapCard = element('section', undefined, 'viewer-map-card');
   const map = element('div', undefined, 'viewer-map');
   map.dataset.deckLayers = '';
@@ -303,10 +310,22 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
     section.append(element('h2', title));
     return section;
   }
+  function loadFiles(files: File[]): void {
+    chosenFiles = files.map(file => file.name);
+    void controller.load(({ signal, reportDownload }) => loadScenarioFiles(files, {
+      demProvider: import.meta.env.VITE_DEM_PROXY_URL ? async (_spec, bbox) => {
+        reportDownload(0, glo30Tiles(bbox).length);
+        return readGlo30(bbox, import.meta.env.VITE_DEM_PROXY_URL!, {
+          signal, onProgress: reportDownload,
+        });
+      } : undefined,
+    }), false);
+  }
   function render(fit = false): void {
     const { phase, built, result, error, backend, progress, download } = runState;
     const running = phase === 'loading' || phase === 'running';
     const t = viewerStrings[language];
+    rail.dataset.dropLabel = t.dropFiles;
     rail.replaceChildren();
     rail.setAttribute('aria-label', t.controls);
     const control = element('div', undefined, 'segmented');
@@ -348,19 +367,7 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
     input.multiple = true;
     input.disabled = running;
     input.accept = '.json,.tif,.tiff';
-    input.onchange = () => {
-      if (!input.files?.length) return;
-      const files = Array.from(input.files);
-      chosenFiles = files.map(f => f.name);
-      void controller.load(({ signal, reportDownload }) => loadScenarioFiles(files, {
-        demProvider: import.meta.env.VITE_DEM_PROXY_URL ? async (_spec, bbox) => {
-          reportDownload(0, glo30Tiles(bbox).length);
-          return readGlo30(bbox, import.meta.env.VITE_DEM_PROXY_URL!, {
-            signal, onProgress: reportDownload,
-          });
-        } : undefined,
-      }), false);
-    };
+    input.onchange = () => { if (input.files?.length) loadFiles(Array.from(input.files)); };
     const picker = element('span', t.chooseFiles, 'pill');
     picker.setAttribute('aria-hidden', 'true');
     const chosen = element('span', chosenFiles.length === 0 ? t.noFiles

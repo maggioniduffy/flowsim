@@ -290,6 +290,7 @@ body.viewer-route { height: 100dvh; overflow: hidden; }
 .viewer-rail, .viewer-results, .viewer-map-card { border-radius: var(--radius-card); }
 .shell-timeline { border-radius: 16px; }
 .viewer-rail {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -299,6 +300,30 @@ body.viewer-route { height: 100dvh; overflow: hidden; }
   overflow: auto;
   background: var(--surface);
   overflow-wrap: anywhere;
+}
+.is-dragover { position: relative; }
+.is-dragover::after {
+  content: attr(data-drop-label);
+  position: absolute;
+  z-index: 20;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  border: 2px solid var(--accent);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  box-shadow: inset 0 0 0 1px var(--accent), 0 0 24px color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--text);
+  font-weight: 600;
+  text-align: center;
+  pointer-events: none;
+  animation: drop-shade 150ms ease-out both, drop-pulse 2.4s ease-in-out 150ms infinite;
+}
+@keyframes drop-shade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes drop-pulse { 50% { background: color-mix(in srgb, var(--surface) 72%, transparent); } }
+@media (prefers-reduced-motion: reduce) {
+  .is-dragover::after { animation: none; }
 }
 .rail-block { display: grid; gap: var(--space-2); min-width: 0; }
 .rail-block h2 { font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }

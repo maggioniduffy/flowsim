@@ -9,6 +9,7 @@ import { channelDraft, channelInput, numberValue } from "./draft";
 import { channelEditor } from "./editor";
 import { clearFieldIssue, issueMessage, markFieldIssue } from "./form-errors";
 import { profileView, worksheetTable } from "./profile-view";
+import { attachDropZone } from "../drop-zone";
 
 function solveInWorker(channelCase: ChannelCase, signal: AbortSignal): Promise<ChannelSolveOutcome> {
   return new Promise((resolve, reject) => {
@@ -73,6 +74,7 @@ export function mountChannel(initialLanguage: Language) {
   }
 
   function drawEditor(focus?: string): void {
+    editor.dataset.dropLabel = channelStrings[language].dropCase;
     const active = focus ?? (editor.contains(document.activeElement)
       ? (document.activeElement as HTMLElement).dataset.channelFocus : undefined);
     editor.replaceChildren(channelEditor(draft, language, advancedOpen, {
@@ -116,6 +118,13 @@ export function mountChannel(initialLanguage: Language) {
       drawEditor("name");
     }
   }
+
+  attachDropZone(editor, {
+    accept: (file) => file.name.toLowerCase().endsWith(".json"),
+    onFiles: (files) => { void load(files[0]); },
+    isDisabled: () => loadingCase || controller.state.phase === "running",
+    label: () => channelStrings[language].dropCase,
+  });
 
   function worksheetPanel(): HTMLElement {
     const t = channelStrings[language];
