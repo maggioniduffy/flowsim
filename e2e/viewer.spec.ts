@@ -5,7 +5,6 @@ test('viewer runs the demo and translates its provenance', async ({ page }) => {
   const notice = page.getByTestId('site-notice');
   await expect(notice).toContainText('Modelo verificado con casos de referencia');
   await expect(notice.getByRole('button')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Ejecutar demo' }).click();
   await expect(page.getByRole('status')).toContainText('Ejecución completada', { timeout: 180000 });
   await expect(page.locator('[data-deck-layers]')).toHaveAttribute('data-depth-renderer', /gpu|bitmap/);
   const map = page.locator('[data-deck-layers]');
@@ -167,7 +166,6 @@ test('runs on CPU without WebGPU', async ({ page }) => {
   test.setTimeout(240_000);
   await page.addInitScript(() => Object.defineProperty(navigator, 'gpu', { value: undefined }));
   await page.goto('/viewer');
-  await page.getByRole('button', { name: 'Ejecutar demo' }).click();
   await expect(page.getByRole('status')).toContainText('Ejecución completada', { timeout: 180000 });
   await expect(page.getByText('CPU (WebGPU no disponible)')).toBeVisible();
   await expect(page.locator('[data-deck-layers]')).toHaveAttribute('data-depth-renderer', 'bitmap');
@@ -180,7 +178,6 @@ test('dark narrow viewport fits', async ({ page }) => {
   await page.getByTestId('theme-toggle').click();
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('site-notice')).toBeVisible();
-  await page.getByRole('button', { name: 'Ejecutar demo' }).click();
   await expect(page.getByRole('status')).toContainText('Ejecución completada', { timeout: 180000 });
   expect((await page.getByTestId('replay-range').boundingBox())!.width).toBeGreaterThanOrEqual(200);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -215,6 +212,7 @@ test('loads a GLO-30 scenario through the proxy', async ({ page }) => {
     return route.fulfill({ status: 200, headers, body: bytes });
   });
   await page.goto('/viewer');
+  await expect(page.getByRole('status')).toContainText('Ejecución completada', { timeout: 180000 });
   const scenario = { ...DEMO_SCENARIO, terrain: { ...DEMO_SCENARIO.terrain,
     dem: { ...DEMO_SCENARIO.terrain.dem, uri: 'glo30:auto' } } };
   await page.locator('input[type=file]').setInputFiles({ name: 'scenario.json', mimeType: 'application/json',
@@ -224,6 +222,32 @@ test('loads a GLO-30 scenario through the proxy', async ({ page }) => {
   await page.getByTestId('tab-provenance').click();
   await expect(page.getByTestId('provenance')).toContainText('© DLR e.V. 2010-2014');
   await expect(page.getByTestId('provenance')).toContainText('produced using Copernicus WorldDEM-30');
+});
+
+test('loads a dropped scenario and indicates the viewer drop target', async ({ page }) => {
+  const { DEMO_SCENARIO } = await import('../src/demo/demo-scenario');
+  await page.goto('/viewer');
+  await expect(page.getByRole('status').filter({ hasText: 'Ejecución completada' })).toBeVisible({ timeout: 180000 });
+  const rail = page.locator('.viewer-rail');
+  const json = JSON.stringify(DEMO_SCENARIO);
+  const emptyTransfer = await page.evaluateHandle(() => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(['{}'], 'drag.json', { type: 'application/json' }));
+    return transfer;
+  });
+  expect(await emptyTransfer.evaluate((transfer: DataTransfer) => Array.from(transfer.types))).toContain('Files');
+  await rail.dispatchEvent('dragenter', { dataTransfer: emptyTransfer });
+  await expect(rail).toHaveClass(/is-dragover/);
+  await expect(rail).toHaveAttribute('data-drop-label', 'Soltar aquí el JSON y los rásters');
+  await rail.dispatchEvent('dragleave', { dataTransfer: emptyTransfer });
+  await expect(rail).not.toHaveClass(/is-dragover/);
+  const transfer = await page.evaluateHandle((content) => {
+    const data = new DataTransfer();
+    data.items.add(new File([content], 'scenario.json', { type: 'application/json' }));
+    return data;
+  }, json);
+  await rail.dispatchEvent('drop', { dataTransfer: transfer });
+  await expect(rail.locator('.viewer-file-name')).toHaveText('scenario.json');
 });
 
 test('GPU depth overlay renders the demo or falls back to the bitmap', async ({ page }) => {
@@ -274,4 +298,13 @@ test('GPU depth overlay renders the demo or falls back to the bitmap', async ({ 
   }
   await page.getByRole('button', { name: 'Tirante máximo (m)', exact: true }).click();
   await expect(map).toHaveAttribute('data-depth-renderer', 'bitmap');
+});
+
+test('viewer loads the demo by default and keeps the intro last in the rail', async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.goto('/viewer');
+  await expect(page.getByRole('status')).toContainText('Ejecución completada', { timeout: 180000 });
+  const rail = page.locator('.viewer-rail');
+  await expect(rail.locator(':scope > .rail-intro')).toHaveCount(1);
+  expect(await rail.locator(':scope > *').last().getAttribute('class')).toBe('rail-intro');
 });

@@ -26,6 +26,7 @@ vi.mock('../src/results/run-controller', () => ({
       built: { scenario: { name: 'Test' }, grid: { nx: 1, ny: 1, dx: 1, dy: 1 }, outlet: { auto: false }, provenance: [] },
     }),
     subscribe: () => () => {},
+    load: async () => {},
     dispose() {},
   }),
 }));

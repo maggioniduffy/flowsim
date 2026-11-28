@@ -112,6 +112,26 @@ test("enters and runs a rectangular channel case and downloads its station data"
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
 });
 
+test('loads a channel case dropped onto the editor', async ({ page }) => {
+  await page.goto('/channel?lang=en');
+  const editor = page.locator('.channel-workspace > div').first();
+  const content = JSON.stringify({
+    kind: 'channel-profile', version: 1, name: 'Dropped case',
+    geometry: { kind: 'prismatic', shape: 'rectangular', baseWidth: 6, wallHeight: 5, n: 0.025 },
+    bed: { kind: 'reaches', upstreamInvert: 10, reaches: [{ length: 10, slope: 0.01 }] },
+    spacing: 6, discharges: [3], boundaries: { downstream: { kind: 'stage', stage: 12 } },
+    regime: 'subcritical', solver: { frictionMethod: 'geometric', contractionCoefficient: 0, expansionCoefficient: 0 },
+    provenance: 'Test case',
+  });
+  const transfer = await page.evaluateHandle((json) => {
+    const data = new DataTransfer();
+    data.items.add(new File([json], 'case.json', { type: 'application/json' }));
+    return data;
+  }, content);
+  await editor.dispatchEvent('drop', { dataTransfer: transfer });
+  await expect(page.getByLabel('Case name')).toHaveValue('Dropped case');
+});
+
 
 for (const language of ["es", "en"] as const) {
   test(`guides mixed boundary entry at desktop widths in ${language}`, async ({ page }) => {
