@@ -17,10 +17,12 @@ test("opens the measured report and compares analytic profiles in both languages
   const selected = await simulation.inputValue();
   await expect(page.getByRole("table")).toContainText("Error de posición del frente de choque");
 
+  await page.getByTestId("preferences-menu").click();
   await page.getByTestId("language-toggle").click();
   await expect(page.getByRole("heading", { name: "Stoker dam break" })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Simulation" })).toHaveValue(selected);
   await expect(page.getByRole("table")).toContainText("Shock position error");
+  await page.keyboard.press("Escape");
 
   await page.getByRole("button", { name: "Rain" }).click();
   await expect(page.getByRole("img", { name: /Volume.*Time.*Numerical, Analytic/ })).toBeVisible();
@@ -32,10 +34,12 @@ test("keeps the report usable in dark theme at the mobile breakpoint", async ({ 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/verification?lang=en");
   await expect(page.getByRole("heading", { name: "Lake at rest" })).toBeVisible();
+  await page.getByTestId("preferences-menu").click();
   const theme = page.getByTestId("theme-toggle");
   await theme.click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect(theme).toBeFocused();
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Thacker" }).click();
   await expect(page.getByRole("table")).toContainText("Relative velocity L1 error");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);

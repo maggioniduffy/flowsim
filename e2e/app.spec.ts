@@ -14,6 +14,11 @@ test('opens the viewer at the root and switches theme and language', async ({ pa
   await expect(notice).toContainText('sin verificar para sitios reales');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 
+  const menu = page.getByTestId('preferences-menu');
+  await expect(menu).toHaveAccessibleName('Menú');
+  await expect(menu).toHaveAttribute('aria-expanded', 'false');
+  await menu.click();
+  await expect(menu).toHaveAttribute('aria-expanded', 'true');
   const theme = page.getByTestId('theme-toggle');
   await theme.click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
@@ -25,8 +30,13 @@ test('opens the viewer at the root and switches theme and language', async ({ pa
   await expect(page).toHaveTitle('Viewer · flowsim');
   await expect(notice).toContainText('unverified for real sites');
   await expect(language).toBeFocused();
+  await expect(menu).toHaveAccessibleName('Menu');
+  await expect(menu).toHaveAttribute('aria-expanded', 'true');
   await language.click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveAttribute('aria-expanded', 'false');
+  await expect(menu).toBeFocused();
 });
 
 test('reports the exact CPU fallback when WebGPU is unavailable', async ({ page }) => {

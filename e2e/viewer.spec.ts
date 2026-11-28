@@ -65,6 +65,7 @@ test('viewer runs the demo and translates its provenance', async ({ page }) => {
   await page.getByTestId('tab-provenance').click();
   await expect(page.getByTestId('provenance')).toContainText('caso sintético');
   await expect(page.getByTestId('provenance')).toContainText('sin verificar');
+  await page.getByTestId('preferences-menu').click();
   await page.getByTestId('language-toggle').click();
   await expect(notice).toContainText('Model verified against reference cases');
   await expect(page.getByTestId('provenance')).toContainText('Sources and period');
@@ -100,10 +101,9 @@ for (const size of [{ width: 1280, height: 800 }, { width: 375, height: 812 }]) 
     expect(box.y).toBeLessThanOrEqual(size.width > 800 ? 96 : 120);
     if (size.width <= 800) {
       const brand = (await page.locator('.topbar .brand').boundingBox())!;
-      const theme = (await page.getByTestId('theme-toggle').boundingBox())!;
-      const language = (await page.getByTestId('language-toggle').boundingBox())!;
-      expect(theme.y).toBe(brand.y);
-      expect(language.y).toBe(brand.y);
+      const menu = (await page.getByTestId('preferences-menu').boundingBox())!;
+      expect(menu.y).toBe(brand.y);
+      expect(menu.x).toBeGreaterThanOrEqual(brand.x + brand.width);
       const linkTops = await page.getByRole('navigation', { name: 'Navegación principal' })
         .getByRole('link').evaluateAll(links => links.map(link => link.getBoundingClientRect().top));
       expect(new Set(linkTops).size).toBe(1);
@@ -141,6 +141,7 @@ test('divider resizes the results column from the keyboard and by dragging', asy
   const wider = (await results.boundingBox())!.width;
   expect(wider).toBeGreaterThan(start + 20);
   await page.getByTestId('tab-provenance').click();
+  await page.getByTestId('preferences-menu').click();
   await page.getByTestId('language-toggle').click();
   await expect(page.getByTestId('tab-provenance')).toHaveAttribute('aria-selected', 'true');
   expect((await results.boundingBox())!.width).toBeCloseTo(wider, 0);
@@ -175,7 +176,9 @@ test('dark narrow viewport fits', async ({ page }) => {
   test.setTimeout(240_000);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/viewer');
+  await page.getByTestId('preferences-menu').click();
   await page.getByTestId('theme-toggle').click();
+  await page.keyboard.press('Escape');
   await expect(page.getByTestId('site-notice')).toBeVisible();
   await page.getByRole('button', { name: 'Ejecutar demo' }).click();
   await expect(page.getByRole('status')).toContainText('Ejecución completada', { timeout: 180000 });

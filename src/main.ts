@@ -22,6 +22,8 @@ document.body.dataset.gpuStatus = "checking";
 const themePreference = matchMedia("(prefers-color-scheme: dark)");
 let manualTheme: "light" | "dark" | undefined;
 let language: Language = initialLanguage(location.search);
+let preferencesOpen = false;
+let preferencesListeners: AbortController | undefined;
 let report: VerificationReport | null | undefined;
 let viewer: { update: (language: Language, theme: "light" | "dark") => void } | undefined;
 const viewerContainer = document.createElement("main");
@@ -53,6 +55,7 @@ function render(): void {
   const themeToggle = element("button", theme === "light" ? t.darkTheme : t.lightTheme, "pill");
   themeToggle.dataset.testid = "theme-toggle";
   themeToggle.addEventListener("click", () => {
+    themeToggle.focus();
     manualTheme = theme === "light" ? "dark" : "light";
     render();
   });
@@ -60,6 +63,7 @@ function render(): void {
   toggle.lang = language === "es" ? "en" : "es";
   toggle.dataset.testid = "language-toggle";
   toggle.addEventListener("click", () => {
+    toggle.focus();
     language = language === "es" ? "en" : "es";
     const url = new URL(location.href);
     url.searchParams.set("lang", language);
@@ -67,7 +71,56 @@ function render(): void {
     render();
   });
   const preferences = element("div", undefined, "topbar-preferences");
-  preferences.append(themeToggle, toggle);
+  const menuButton = element("button", undefined, "pill topbar-menu-button");
+  menuButton.dataset.testid = "preferences-menu";
+  menuButton.setAttribute("aria-label", t.menu);
+  menuButton.setAttribute("aria-haspopup", "dialog");
+  const svgNamespace = "http://www.w3.org/2000/svg";
+  const icon = document.createElementNS(svgNamespace, "svg");
+  icon.setAttribute("viewBox", "0 0 24 24");
+  icon.setAttribute("aria-hidden", "true");
+  const lines = document.createElementNS(svgNamespace, "path");
+  lines.setAttribute("d", "M4 6h16 M4 12h16 M4 18h16");
+  lines.setAttribute("stroke", "currentColor");
+  lines.setAttribute("stroke-width", "2");
+  lines.setAttribute("stroke-linecap", "round");
+  icon.append(lines);
+  menuButton.append(icon);
+
+  const dropdown = element("div", undefined, "topbar-menu");
+  dropdown.id = "header-preferences";
+  dropdown.setAttribute("role", "dialog");
+  dropdown.setAttribute("aria-label", t.menu);
+  dropdown.append(themeToggle, toggle);
+  menuButton.setAttribute("aria-controls", dropdown.id);
+
+  function setPreferencesOpen(open: boolean): void {
+    preferencesOpen = open;
+    dropdown.hidden = !open;
+    menuButton.setAttribute("aria-expanded", String(open));
+    preferencesListeners?.abort();
+    preferencesListeners = undefined;
+    if (!open) return;
+
+    preferencesListeners = new AbortController();
+    const { signal } = preferencesListeners;
+    document.addEventListener("click", (event) => {
+      if (!event.composedPath().includes(preferences)) setPreferencesOpen(false);
+    }, { capture: true, signal });
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      setPreferencesOpen(false);
+      menuButton.focus();
+    }, { signal });
+  }
+
+  menuButton.addEventListener("click", () => {
+    setPreferencesOpen(!preferencesOpen);
+    (preferencesOpen ? themeToggle : menuButton).focus();
+  });
+  setPreferencesOpen(preferencesOpen);
+  preferences.append(menuButton, dropdown);
   actions.append(navigation, preferences);
   header.append(brand, actions);
   const view = isViewer ? viewerContainer : isVerification ? verificationReportView(report, selection, language) : channel?.view ?? channelContainer;
@@ -76,8 +129,9 @@ function render(): void {
   } else app.replaceChildren(header, view);
   viewer?.update(language, theme);
   channel?.update(language);
-  if (activeControl === "theme-toggle") themeToggle.focus();
-  if (activeControl === "language-toggle") toggle.focus();
+  if (preferencesOpen && activeControl === "theme-toggle") themeToggle.focus();
+  if (preferencesOpen && activeControl === "language-toggle") toggle.focus();
+  if (activeControl === "preferences-menu") menuButton.focus();
 }
 
 themePreference.addEventListener("change", render);

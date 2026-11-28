@@ -10,6 +10,7 @@ export const dictionaries = {
     title: "flowsim",
     language: "English",
     navigation: "Navegación principal",
+    menu: "Menú",
   },
   en: {
     viewer: "Viewer",
@@ -20,6 +21,7 @@ export const dictionaries = {
     title: "flowsim",
     language: "Español",
     navigation: "Main navigation",
+    menu: "Menu",
   },
 } as const;
 export type Language = keyof typeof dictionaries;

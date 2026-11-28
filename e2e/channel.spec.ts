@@ -89,10 +89,12 @@ test("enters and runs a rectangular channel case and downloads its station data"
   expect(csv.suggestedFilename()).toBe("rectangular-test-case-q2.csv");
   expect(await readFile(await csv.path(), "utf8")).toContain("Chainage [m],Discharge [m3/s]");
 
+  await page.getByTestId("preferences-menu").click();
   await page.getByTestId("language-toggle").click();
   await expect(page.getByRole("table", { name: "Tabla de estaciones" })).toBeVisible();
   await page.setViewportSize({ width: 360, height: 800 });
   await page.getByTestId("theme-toggle").click();
+  await page.keyboard.press("Escape");
   const spanishResults = page.getByRole("region", { name: "Resultados" });
   await expect(spanishResults).toHaveCSS("position", "static");
   await expect(spanishResults.locator("h2 + .channel-source")).toContainText("sin verificar para sitios reales");
