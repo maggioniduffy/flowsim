@@ -1,6 +1,8 @@
 export const verificationStrings = {
   es: {
     title: "Verificación del solver",
+    report: "Informe",
+    caseSelector: "Casos",
     loading: "Cargando resultados…",
     unavailable: "Informe de verificación no disponible.",
     quick: "Modo rápido",
@@ -54,6 +56,8 @@ export const verificationStrings = {
   },
   en: {
     title: "Solver verification",
+    report: "Report",
+    caseSelector: "Cases",
     loading: "Loading results…",
     unavailable: "Verification report unavailable.",
     quick: "Fast mode",

@@ -11,9 +11,8 @@ const root = document.querySelector<HTMLDivElement>("#app");
 if (!root) throw new Error("Missing app root");
 const app = root;
 const base = import.meta.env.BASE_URL;
-const isViewer = location.pathname.replace(/\/$/, "") === `${base}viewer`;
 const isVerification = location.pathname.replace(/\/$/, "") === `${base}verification`;
-if (isViewer) document.body.classList.add("viewer-route");
+document.body.classList.add("app-shell", isVerification ? "verification-route" : "viewer-route");
 const themePreference = matchMedia("(prefers-color-scheme: dark)");
 let manualTheme: "light" | "dark" | undefined;
 let language: Language = initialLanguage(location.search);
@@ -23,13 +22,15 @@ let limits = "";
 let report: VerificationReport | null | undefined;
 let viewer: { update: (language: Language, theme: "light" | "dark") => void } | undefined;
 const viewerContainer = document.createElement("main");
+const gpuDiagnostic = element("section", undefined, "rail-block gpu-diagnostic");
+gpuDiagnostic.setAttribute("aria-labelledby", "gpu-diagnostic-title");
 const selection: ReportSelection = { caseId: "lake", runs: {} };
 
-function renderHome(): HTMLElement {
+function renderGpuDiagnostic(): void {
   const t = dictionaries[language];
-  const home = element("main");
-  home.append(element("h1", t.title), element("p", t.notice, "notice"));
-  const panel = element("section", undefined, "card");
+  document.body.dataset.gpuStatus = status;
+  const title = element("h2", t.gpuDiagnostic);
+  title.id = "gpu-diagnostic-title";
   const message = element(
     "p",
     status === "checking"
@@ -41,16 +42,15 @@ function renderHome(): HTMLElement {
           : t.error,
   );
   message.setAttribute("role", "status");
-  panel.append(message);
+  gpuDiagnostic.replaceChildren(title, message);
   if (status === "ready") {
-    panel.append(
+    gpuDiagnostic.append(
       element("p", t.smokePassed),
-      element("p", `${t.adapter} · ${adapterInfo}`),
-      element("p", `${t.limits} · ${limits}`),
+      element("p", `${t.adapter} · ${adapterInfo}`, "muted"),
+      element("p", `${t.limits} · ${limits}`, "muted"),
     );
   }
-  home.append(panel);
-  return home;
+  gpuDiagnostic.append(element("p", t.notice, "muted"));
 }
 
 function render(): void {
@@ -58,23 +58,15 @@ function render(): void {
   const theme = manualTheme ?? (themePreference.matches ? "dark" : "light");
   document.documentElement.lang = language;
   document.documentElement.dataset.theme = theme;
-  document.body.dataset.gpuStatus = status;
-  document.title = isViewer ? `${t.viewer} · flowsim` : isVerification ? `${verificationStrings[language].title} · flowsim` : t.title;
+  document.title = `${isVerification ? verificationStrings[language].title : t.viewer} · ${t.title}`;
   const activeControl = document.activeElement?.getAttribute("data-testid");
   const header = element("header", undefined, "topbar");
   const brand = element("a", t.title, "pill brand");
   brand.href = `${base}?lang=${language}`;
   const actions = element("div", undefined, "topbar-actions");
-  if (!isVerification) {
-    const verification = element("a", t.verification, "pill primary");
-    verification.href = `${base}verification?lang=${language}`;
-    actions.append(verification);
-  }
-  if (!isViewer) {
-    const link = element("a", t.viewer, "pill");
-    link.href = `${base}viewer?lang=${language}`;
-    actions.append(link);
-  }
+  const link = element("a", isVerification ? t.viewer : t.verification, "pill");
+  link.href = `${base}${isVerification ? "" : "verification"}?lang=${language}`;
+  actions.append(link);
   const themeToggle = element("button", theme === "light" ? t.darkTheme : t.lightTheme, "pill");
   themeToggle.dataset.testid = "theme-toggle";
   themeToggle.addEventListener("click", () => {
@@ -93,10 +85,12 @@ function render(): void {
   });
   actions.append(themeToggle, toggle);
   header.append(brand, actions);
-  const view = isViewer ? viewerContainer : isVerification ? verificationReportView(report, selection, language) : renderHome();
-  if (isViewer && viewerContainer.isConnected) {
+  if (isVerification) {
+    renderGpuDiagnostic();
+    app.replaceChildren(header, verificationReportView(report, selection, language, gpuDiagnostic));
+  } else if (viewerContainer.isConnected) {
     app.firstElementChild?.replaceWith(header);
-  } else app.replaceChildren(header, view);
+  } else app.replaceChildren(header, viewerContainer);
   viewer?.update(language, theme);
   if (activeControl === "theme-toggle") themeToggle.focus();
   if (activeControl === "language-toggle") toggle.focus();
@@ -104,7 +98,7 @@ function render(): void {
 
 themePreference.addEventListener("change", render);
 render();
-async function start(): Promise<void> {
+async function startGpuDiagnostic(): Promise<void> {
   const result = await initGpu();
   if (!result.ok) {
     console.error(
@@ -113,7 +107,7 @@ async function start(): Promise<void> {
       result.detail,
     );
     status = "fallback";
-    render();
+    renderGpuDiagnostic();
     return;
   }
   const { adapterInfo: info, device } = result;
@@ -121,7 +115,7 @@ async function start(): Promise<void> {
   void deviceLoss(device).then(() => {
     lost = true;
     status = "fallback";
-    render();
+    renderGpuDiagnostic();
   });
   try {
     adapterInfo =
@@ -132,25 +126,24 @@ async function start(): Promise<void> {
     await runSmoke(device);
     if (!lost) {
       status = "ready";
-      render();
+      renderGpuDiagnostic();
     }
   } catch (error) {
     if (!lost) {
       status = "error";
       console.error("WebGPU smoke check failed:", error);
-      render();
+      renderGpuDiagnostic();
     }
   }
 }
-if (isViewer) {
+if (!isVerification) {
   void import("./ui/viewer/viewer").then(({ mountViewer }) => {
     viewer = mountViewer(viewerContainer, { language, theme: manualTheme ?? (themePreference.matches ? "dark" : "light") });
   });
-} else if (isVerification) {
+} else {
   void loadVerificationReport().then(
     (result) => { report = result; render(); },
     () => { report = null; render(); },
   );
-} else {
-  void start();
+  void startGpuDiagnostic();
 }

@@ -29,7 +29,7 @@ function skipIfWebGpuUnavailable(detail: string | undefined): void {
 
 test("demo time of maximum depth agrees between CPU and GPU", async ({ page }) => {
   test.setTimeout(300_000);
-  await page.goto("/");
+  await page.goto("/verification");
   const result = await page.evaluate(async () => {
     const path = "/e2e/solver-browser.ts";
     const helper = await import(/* @vite-ignore */ path);
@@ -43,7 +43,7 @@ test("demo time of maximum depth agrees between CPU and GPU", async ({ page }) =
 
 test("second-order GPU lake remains at rest", async ({ page }) => {
   test.setTimeout(120_000);
-  await page.goto("/");
+  await page.goto("/verification");
   const result = await page.evaluate(async () => {
     const path = "/e2e/solver-browser.ts";
     const helper = await import(/* @vite-ignore */ path);
@@ -55,7 +55,7 @@ test("second-order GPU lake remains at rest", async ({ page }) => {
 });
 
 test("second-order GPU retains small surface changes at elevated beds", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/verification");
   const result = await page.evaluate(async () => {
     const path = "/e2e/solver-browser.ts";
     const helper = await import(/* @vite-ignore */ path);
@@ -72,7 +72,7 @@ test("GPU agrees with the CPU solver and CFL reduction", async ({ page }) => {
     if (message.type() === "error" || message.type() === "warning")
       console.log(`Browser ${message.type()}: ${message.text()}`);
   });
-  await page.goto("/");
+  await page.goto("/verification");
   const result = await page.evaluate(async () => {
     const path = "/e2e/solver-browser.ts";
     const helper = await import(/* @vite-ignore */ path);
@@ -114,7 +114,7 @@ test("GPU agrees with the CPU solver and CFL reduction", async ({ page }) => {
 
 test("GPU is independent of a synthetic elevation datum", async ({ page }) => {
   test.setTimeout(120_000);
-  await page.goto("/");
+  await page.goto("/verification");
   const result = await page.evaluate(async () => {
     const path = "/e2e/solver-browser.ts";
     const helper = await import(/* @vite-ignore */ path);
@@ -135,7 +135,7 @@ test("GPU is independent of a synthetic elevation datum", async ({ page }) => {
 });
 
 test("GPU agrees with CPU for variable Manning fields", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/verification");
   const result = await page.evaluate(async () => {
     const path = "/e2e/solver-browser.ts";
     const helper = await import(/* @vite-ignore */ path);
@@ -150,7 +150,7 @@ test("GPU agrees with CPU for variable Manning fields", async ({ page }) => {
 });
 
 test("GPU envelope agrees with the CPU solver", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/verification");
   const result = await page.evaluate(async () => {
     const path = "/e2e/solver-browser.ts";
     const helper = await import(/* @vite-ignore */ path);
@@ -166,7 +166,7 @@ test("GPU envelope agrees with the CPU solver", async ({ page }) => {
 
 test("GPU depth frame matches the CPU copy from the same run", async ({ page }) => {
   test.setTimeout(300_000);
-  await page.goto("/");
+  await page.goto("/verification");
   const result = await page.evaluate(async () => {
     const path = "/e2e/solver-browser.ts";
     const helper = await import(/* @vite-ignore */ path);
