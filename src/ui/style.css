@@ -206,12 +206,14 @@ button, summary, select { cursor: pointer; }
 .profile polyline.numeric { stroke: var(--water); stroke-width: 2.6; }
 .profile polyline.analytic { stroke: var(--text); stroke-width: 1.4; stroke-dasharray: 5 4; }
 
-.table-scroll { overflow-x: auto; }
+.table-scroll { max-width: 100%; overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
 th, td { border-bottom: 1px solid var(--border); padding: var(--space-2); text-align: left; }
 thead th { color: var(--text-muted); font-size: 12px; font-weight: 500; }
 tbody th { font-weight: 400; }
-td.num { white-space: nowrap; }
+.table-scroll th, .table-scroll td { white-space: nowrap; }
+.table-scroll tbody th { min-width: 12ch; white-space: normal; overflow-wrap: normal; }
+.table-scroll tr > :last-child { width: 1%; }
 
 @media (max-width: 800px) {
   body { padding: var(--space-2); }
@@ -225,7 +227,6 @@ td.num { white-space: nowrap; }
   .profile figcaption > :first-child { flex-basis: 100%; }
   .profile text { font-size: 14px; }
   th, td { padding-inline: var(--space-1); }
-  td.num { white-space: normal; }
 }
 
 body.app-shell { padding: var(--space-1); }
