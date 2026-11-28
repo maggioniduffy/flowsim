@@ -1,9 +1,9 @@
-# Phase 6 — Steady 1D channel profiles (hydrology practical)
+# Phase 6 — Steady 1D channel profiles
 
 State: **en curso** (started 2026-11-27). Feature doc: odd/tasks/channel-profiles.md.
 
-Original 1D steady gradually-varied-flow module for the UNC practical
-(Hidrología y Procesos Hidráulicos). Textbook hydraulics only (Chow 1959,
+Original, general-purpose 1D steady gradually-varied-flow module for public
+use (motivated by, but not specific to, the UNC hydrology course). Textbook hydraulics only (Chow 1959,
 Henderson 1966, Sturm 2001); no names, file formats or UI of commercial tools.
 Separate typed case in src/channel/; ScenarioV0 is unchanged.
 
@@ -16,7 +16,7 @@ Separate typed case in src/channel/; ScenarioV0 is unchanged.
 4. Mixed regime and hydraulic jump (specific force).
 5. User-entered case (geometry, slopes, n, Q, boundaries) with JSON save/load, CSV export, direct-step worksheet.
 6. UI page: case form, n per zone with catalogue picker, profile chart, table, CSV.
-7. README and student guide.
+7. README and general user guide (worked example with user-entered data).
 
 ## Exit criteria (frozen before running)
 
@@ -40,3 +40,4 @@ Separate typed case in src/channel/; ScenarioV0 is unchanged.
 
 - 2026-11-27: phase planned and approved; T0 and T1 started in parallel.
 - 2026-11-27: user: cases are entered in the app; exercise fixtures dropped.
+- 2026-11-27: user: general public tool, not course-specific; no course presets or wording.

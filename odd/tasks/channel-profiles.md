@@ -10,17 +10,17 @@ Objective: let students do the UNC hydrology practical (1D steady gradually-vari
 - S4 (T3) Standard step single regime; boundaries known WS, normal depth from slope, critical depth; flagged fallbacks.
 - S5 (T4) Mixed regime + hydraulic jump by specific force.
 - S6 (T5) General user-entered case (no fixed exercise geometry): the user enters geometry (prismatic generator or section table), lengths, slopes, n, discharges and boundaries; case serialises to/from JSON; CSV export of the station table; direct-step worksheet. Regression uses manufactured cases, not exercise fixtures. User: "No te enrosques, la app es general, si necesitan hacer eso, tendran los datos seguro. Que se puedan ingresar en la app".
-- S7 (T6) UI page (es first, en), profile chart, station table, CSV download, Arena tokens, one Playwright spec.
-- S8 (T7) README + student guide, limitations.
+- S7 (T6) General public UI page, not tied to any course (es first, en), profile chart, station table, CSV download, Arena tokens, one Playwright spec.
+- S8 (T7) README + general user guide (worked example with user-entered data), limitations. Not course-specific.
 - Verification gate (frozen): see plan/06-channel-profiles.md "Exit criteria".
 
 ## Tasks
 
 | ID | Specs | Route | Status | Commit |
 |----|-------|-------|--------|--------|
-| T0 | S1 | delegated: Codex Sol (role override), parallel with T1 | en curso | — |
-| T1 | S2 | delegated: Codex Sol (role override), parallel with T0 | en curso | — |
-| T2 | S3 | delegated: Codex Sol | pendiente | — |
+| T0 | S1 | delegated: Codex Sol (role override), parallel with T1 | completa (RED 7 fails → GREEN 14/14 focused; typecheck, eslint) | 1a5b1da |
+| T1 | S2 | delegated: Codex Sol (role override), parallel with T0 | completa (RED 28+1 → GREEN 29/29 focused; typecheck, eslint) | see L10 |
+| T2 | S3 | delegated: Codex Sol | en curso | — |
 | T3 | S4 | delegated: Codex Sol; Astra numerical review | pendiente | — |
 | T4 | S5 | delegated: Codex Sol; Astra numerical review | pendiente | — |
 | T5 | S6 | delegated: Codex Sol | pendiente | — |
@@ -35,3 +35,7 @@ Objective: let students do the UNC hydrology practical (1D steady gradually-vari
 - L4 Finding: classManning sets verified = source non-empty (src/terrain/manning.ts:34). T0 must not change that shared behaviour; catalogue sources carry the "sin verificar" wording explicitly.
 - L5 (2026-11-27) User answer to chain strategy prompt: "1" → stacked-to-main. Slice plan: PR1 = T0 + phase docs; PR2 = T1–T2; PR3 = T3–T4; PR4 = T5; PR5 = T6–T7 (each based on the previous). Exercise geometry still pending from user.
 - L6 (2026-11-27) User: "No te enrosques, la app es general, si necesitan hacer eso, tendran los datos seguro. Que se puedan ingresar en la app". S6 rewritten: user-entered cases, no Ex1–Ex4 fixtures; T5 unblocked.
+- L7 T0 reviewed by Opus: 20 controls match L3; Table 9 pairing with Tables 3/5/6 is an inference, documented as sin verificar. Committed 1a5b1da (PR1 slice).
+- L8 (2026-11-27) User: "Claro, pensa que es una app para uso publico, general, que los del cursado podranusar, pero es variable no especifica para ellos". S7/S8 reworded: general public tool; no course names, exercise presets or student-only wording in UI or docs.
+- L9 (2026-11-27) User: "Todo es para uso publico, lo hecho hasta hoy tambien". Checked tracked files outside plan/ and odd/: no course-specific wording. Open point raised to user: the catalogue publishes values from an unpublished student report (permission to redistribute not confirmed).
+- L10 T1 reviewed by Opus (area/perimeter clipping, pressure moment, conveyance split, alpha/beta, channel Froude). Limitation: interpolation needs equal point and roughness counts. Committed as PR2 slice start.
