@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import Ajv2020 from "ajv/dist/2020";
 import { writeArrayBuffer } from "geotiff";
 import { expect, it } from "vitest";
+import { DEMO_SCENARIO } from "../src/demo/demo-scenario";
 import { buildScenario } from "../src/scenario/build";
 import { parseScenario, validateScenario } from "../src/scenario/schema";
 
@@ -91,6 +92,31 @@ it("validates every structural scenario example with both validators", () => {
 it("lists the expected parser error for every parser-only example", () => {
   expect(scenarioExamples.filter((file) => file.startsWith("scenario-parser-only-")).sort())
     .toEqual(parserOnlyExamples.map(([file]) => file).sort());
+});
+
+it.each(scenarioExamples.filter((file) => /^scenario-v[01]/.test(file)))(
+  "round-trips the parsed %s through JSON",
+  (file) => {
+    const scenario = parseScenario(readJson(`schemas/examples/${file}`));
+    const wire = JSON.parse(JSON.stringify(scenario));
+    expect(parseScenario(wire)).toEqual(scenario);
+    expect(schemas[1](wire), JSON.stringify(schemas[1].errors)).toBe(true);
+  },
+);
+
+it("round-trips the parsed demo scenario through JSON", () => {
+  const wire = JSON.parse(JSON.stringify(DEMO_SCENARIO));
+  expect(parseScenario(wire)).toEqual(DEMO_SCENARIO);
+  expect(schemas[1](wire), JSON.stringify(schemas[1].errors)).toBe(true);
+});
+
+it("rejects invalid v1 source versions and names both supported versions", () => {
+  expect(() => parseScenario({ ...input, version: 2 })).toThrow(new RangeError("version must be 0 or 1"));
+  for (const sourceVersion of [null, "0", 2]) {
+    const data = { ...input, sourceVersion };
+    expect(() => parseScenario(data)).toThrow(new RangeError("sourceVersion must be 0 or 1"));
+    expect(schemas[1](data)).toBe(false);
+  }
 });
 
 it.each(parserOnlyExamples)("accepts the structure of %s and rejects its semantics", (file, path, reason) => {
@@ -223,11 +249,14 @@ function loadRaster() {
 
 it("builds a previously validated v0 scenario without treating it as v1 JSON", async () => {
   const parsed = parseScenario({ ...input, version: 0,
-    manning: { ...input.manning, period: undefined } });
-  const built = await buildScenario(parsed, loadRaster());
+    manning: { ...input.manning, period: undefined, source: "" } });
+  const built = await buildScenario(structuredClone(parsed), loadRaster());
   expect(built.scenario).toEqual(parsed);
   expect(built.scenario.sourceVersion).toBe(0);
-  expect(() => parseScenario({ ...parsed })).toThrow("sourceVersion is unknown");
+  const wire = JSON.parse(JSON.stringify(parsed));
+  expect(parseScenario(wire)).toEqual(parsed);
+  expect(schemas[1](wire), JSON.stringify(schemas[1].errors)).toBe(true);
+  expect(() => parseScenario({ ...wire, sourceVersion: 1 })).toThrow("manning.period");
 });
 
 it("merges explicit boundary entries and retains outlet outflow by default", async () => {

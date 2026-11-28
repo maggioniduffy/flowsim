@@ -45,8 +45,6 @@ export interface ScenarioV1 extends Omit<ScenarioV0, "version" | "output"> {
   output: ScenarioV0["output"] & { points: OutputPoint[] };
 }
 
-const validatedScenarios = new WeakSet<ScenarioV1>();
-
 type Obj = Record<string, unknown>;
 function obj(v: unknown, p: string, keys: string[]): Obj {
   if (!v || typeof v !== "object" || Array.isArray(v))
@@ -154,15 +152,17 @@ function parsePoints(v: unknown): OutputPoint[] {
   });
 }
 
-/** Validate parsed JSON into a frozen copy, or reuse an already validated result. */
+/** Validate scenario JSON into a deeply frozen copy. */
 export function parseScenario(json: unknown): ScenarioV1 {
-  const candidate = json as ScenarioV1;
-  if (validatedScenarios.has(candidate)) return candidate;
   const v1 = (json as Obj | null)?.version === 1;
   const rootKeys = ["version", "name", "terrain", "manning", "storm", "solver", "output"];
-  if (v1) rootKeys.push("boundaries");
+  if (v1) rootKeys.push("boundaries", "sourceVersion");
   const root = obj(json, "", rootKeys);
-  if (!v1 && root.version !== 0) throw new RangeError("version must be 0");
+  if (!v1 && root.version !== 0) throw new RangeError("version must be 0 or 1");
+  const sourceVersion = v1 ? (root.sourceVersion === undefined ? 1 : root.sourceVersion) : 0;
+  if (sourceVersion !== 0 && sourceVersion !== 1)
+    throw new RangeError("sourceVersion must be 0 or 1");
+  const requireProvenance = sourceVersion === 1;
   const name = str(root.name, "name", true);
   const t = obj(root.terrain, "terrain", ["dem", "catchment",
     "catchmentSource", "catchmentPeriod", "cellSize", "zone", "wallHeight", "outlet"]);
@@ -173,8 +173,8 @@ export function parseScenario(json: unknown): ScenarioV1 {
     throw new RangeError("terrain.dem.source.verified must be boolean");
   const source: DemSource = {
     name: str(s.name, "terrain.dem.source.name"),
-    attribution: str(s.attribution, "terrain.dem.source.attribution", v1),
-    period: str(s.period, "terrain.dem.source.period", v1), verified: s.verified,
+    attribution: str(s.attribution, "terrain.dem.source.attribution", requireProvenance),
+    period: str(s.period, "terrain.dem.source.period", requireProvenance), verified: s.verified,
     ...(s.url === undefined ? {} : {
       url: str(s.url, "terrain.dem.source.url"),
     }),
@@ -209,12 +209,12 @@ export function parseScenario(json: unknown): ScenarioV1 {
   }
   const m = obj(root.manning, "manning", ["kind", "n", "source", "raster",
     "table", "period"]);
-  const period = !v1 && m.period === undefined ? "" : str(m.period, "manning.period", v1);
+  const period = !v1 && m.period === undefined ? "" : str(m.period, "manning.period", requireProvenance);
   let manning: ScenarioV0["manning"];
   if (m.kind === "constant") {
     obj(m, "manning", ["kind", "n", "source", "period"]);
     manning = { kind: "constant", period, ...value({ n: m.n, source: m.source },
-      "manning", v1) };
+      "manning", requireProvenance) };
   } else if (m.kind === "classes") {
     obj(m, "manning", ["kind", "raster", "table", "period"]);
     const r = obj(m.raster, "manning.raster", ["uri", "source"]);
@@ -222,9 +222,9 @@ export function parseScenario(json: unknown): ScenarioV1 {
       (m.table && typeof m.table === "object") ? m.table : {}));
     manning = { kind: "classes", period, raster: {
       uri: str(r.uri, "manning.raster.uri", true),
-      source: str(r.source, "manning.raster.source", v1),
+      source: str(r.source, "manning.raster.source", requireProvenance),
     }, table: Object.fromEntries(Object.entries(table).map(([k, v]) =>
-      [k, value(v, `manning.table.${k}`, v1)])) };
+      [k, value(v, `manning.table.${k}`, requireProvenance)])) };
   } else throw new RangeError("manning.kind is invalid");
   let storm: Hyetograph;
   try { storm = parseHyetograph(root.storm); }
@@ -233,7 +233,7 @@ export function parseScenario(json: unknown): ScenarioV1 {
       throw new RangeError(`storm.${error.message}`);
     throw error;
   }
-  if (v1) str(storm.period, "storm.period", true);
+  if (v1) str((root.storm as Obj).period, "storm.period", requireProvenance);
   const sol = root.solver === undefined ? {} : obj(root.solver, "solver",
     ["order", "cfl", "dryThreshold"]);
   const order = sol.order === undefined ? 1 : sol.order;
@@ -254,19 +254,17 @@ export function parseScenario(json: unknown): ScenarioV1 {
     previous = n;
     return n;
   });
-  const scenario = freeze<ScenarioV1>({ version: 1, sourceVersion: v1 ? 1 : 0, name, terrain: {
+  return freeze({ version: 1, sourceVersion, name, terrain: {
     dem: { uri: str(d.uri, "terrain.dem.uri", true), window, source },
     catchment, catchmentSource: str(t.catchmentSource,
       "terrain.catchmentSource", true),
     catchmentPeriod: !v1 && t.catchmentPeriod === undefined ? "" :
-      str(t.catchmentPeriod, "terrain.catchmentPeriod", v1),
+      str(t.catchmentPeriod, "terrain.catchmentPeriod", requireProvenance),
     cellSize: positive(t.cellSize, "terrain.cellSize"),
     zone, wallHeight, outlet,
   }, manning, storm, solver: { order, cfl, dryThreshold },
   boundaries: v1 ? parseBoundaries(root.boundaries) : undefined,
   output: { times_s: times, points: parsePoints(output.points) } });
-  validatedScenarios.add(scenario);
-  return scenario;
 }
 
 /** Validate scenario JSON, returning only the first broken rule on failure. */
