@@ -268,3 +268,17 @@ export function parseScenario(json: unknown): ScenarioV1 {
   validatedScenarios.add(scenario);
   return scenario;
 }
+
+/** Validate scenario JSON, returning only the first broken rule on failure. */
+export function validateScenario(json: unknown):
+  | { ok: true; scenario: ScenarioV1 }
+  | { ok: false; errors: [{ path: string; message: string }] } {
+  try {
+    return { ok: true, scenario: parseScenario(json) };
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    const message = error.message;
+    const path = /^(.*) (?:must|is) /s.exec(message)?.[1] ?? "";
+    return { ok: false, errors: [{ path, message }] };
+  }
+}

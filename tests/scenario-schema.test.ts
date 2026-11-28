@@ -3,7 +3,7 @@ import Ajv2020 from "ajv/dist/2020";
 import { writeArrayBuffer } from "geotiff";
 import { expect, it } from "vitest";
 import { buildScenario } from "../src/scenario/build";
-import { parseScenario } from "../src/scenario/schema";
+import { parseScenario, validateScenario } from "../src/scenario/schema";
 
 function readJson(path: string): unknown {
   return JSON.parse(readFileSync(path, "utf8"));
@@ -42,12 +42,27 @@ const inflow = {
 
 const scenarioExamples = readdirSync("schemas/examples")
   .filter((file) => file.startsWith("scenario-") && file.endsWith(".json"));
+const structuralErrors: Record<string, { path: string; message: string }> = {
+  "scenario-invalid-inflow-start-time.json": {
+    path: "boundaries.left.hydrograph[0].time",
+    message: "boundaries.left.hydrograph[0].time must be zero",
+  },
+  "scenario-invalid-missing-period.json": {
+    path: "storm.period", message: "storm.period must be a string",
+  },
+  "scenario-invalid-point-id.json": {
+    path: "output.points[0].id", message: "output.points[0].id must be a string",
+  },
+  "scenario-invalid-v0-unknown-boundary.json": {
+    path: "boundaries", message: "boundaries is unknown",
+  },
+};
 const parserOnlyExamples = [
-  ["scenario-parser-only-output-time-order.json", "output.times_s[1] must increase"],
-  ["scenario-parser-only-storm-duration.json", "storm.series[1].t_s must be less than durationS"],
-  ["scenario-parser-only-duplicate-point-id.json", "output.points[1].id must be unique"],
-  ["scenario-parser-only-inflow-segment.json", "boundaries.left must have integer indices with 0 <= start < end"],
-  ["scenario-parser-only-inflow-time-order.json", "boundaries.left.hydrograph[2].time must increase"],
+  ["scenario-parser-only-output-time-order.json", "output.times_s[1]", "must increase"],
+  ["scenario-parser-only-storm-duration.json", "storm.series[1].t_s", "must be less than durationS"],
+  ["scenario-parser-only-duplicate-point-id.json", "output.points[1].id", "must be unique"],
+  ["scenario-parser-only-inflow-segment.json", "boundaries.left", "must have integer indices with 0 <= start < end"],
+  ["scenario-parser-only-inflow-time-order.json", "boundaries.left.hydrograph[2].time", "must increase"],
 ] as const;
 
 it("validates every structural scenario example with both validators", () => {
@@ -55,16 +70,20 @@ it("validates every structural scenario example with both validators", () => {
   expect(files).toEqual(expect.arrayContaining([
     "scenario-v0.json", "scenario-v1-minimal.json", "scenario-v1-full.json",
   ]));
-  expect(files.some((file) => file.startsWith("scenario-invalid-"))).toBe(true);
+  expect(files.filter((file) => file.startsWith("scenario-invalid-")).sort())
+    .toEqual(Object.keys(structuralErrors).sort());
   for (const file of files) {
     const data = readJson(`schemas/examples/${file}`) as { version: 0 | 1 };
     const validate = schemas[data.version];
     if (file.startsWith("scenario-invalid-")) {
       expect(validate(data), file).toBe(false);
       expect(() => parseScenario(data), file).toThrow(RangeError);
+      expect(validateScenario(data), file).toEqual({ ok: false, errors: [structuralErrors[file]] });
     } else {
       expect(validate(data), `${file}: ${JSON.stringify(validate.errors)}`).toBe(true);
-      expect(parseScenario(data).sourceVersion, file).toBe(data.version);
+      const scenario = parseScenario(data);
+      expect(scenario.sourceVersion, file).toBe(data.version);
+      expect(validateScenario(data), file).toEqual({ ok: true, scenario });
     }
   }
 });
@@ -74,11 +93,34 @@ it("lists the expected parser error for every parser-only example", () => {
     .toEqual(parserOnlyExamples.map(([file]) => file).sort());
 });
 
-it.each(parserOnlyExamples)("accepts the structure of %s and rejects its semantics", (file, error) => {
+it.each(parserOnlyExamples)("accepts the structure of %s and rejects its semantics", (file, path, reason) => {
   const data = readJson(`schemas/examples/${file}`) as { version: 0 | 1 };
   const validate = schemas[data.version];
   expect(validate(data), JSON.stringify(validate.errors)).toBe(true);
-  expect(() => parseScenario(data)).toThrow(new RangeError(error));
+  const message = `${path} ${reason}`;
+  expect(() => parseScenario(data)).toThrow(new RangeError(message));
+  expect(validateScenario(data)).toEqual({ ok: false, errors: [{ path, message }] });
+});
+
+it("returns only the first validation error", () => {
+  expect(validateScenario({ ...input, name: "", output: null })).toEqual({
+    ok: false, errors: [{ path: "name", message: "name must be a string" }],
+  });
+});
+
+it("preserves paths and messages for root errors and keys containing spaces", () => {
+  expect(validateScenario(null)).toEqual({
+    ok: false, errors: [{ path: "", message: " must be an object" }],
+  });
+  expect(validateScenario({ ...input, "this is extra": true })).toEqual({
+    ok: false, errors: [{ path: "this is extra", message: "this is extra is unknown" }],
+  });
+});
+
+it("rethrows exceptions other than RangeError", () => {
+  const failure = new TypeError("version is unreadable");
+  const json = { get version() { throw failure; } };
+  expect(() => validateScenario(json)).toThrow(failure);
 });
 
 const legacyPaths = [
