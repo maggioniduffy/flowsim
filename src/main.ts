@@ -1,5 +1,6 @@
 import type { VerificationReport } from "../verification/types";
 import { element } from "./ui/dom";
+import { createLogoMark } from "./ui/logo";
 import { loadVerificationReport, verificationReportView, type ReportSelection } from "./ui/verification";
 import { verificationStrings } from "./ui/verification-i18n";
 import "./ui/style.css";
@@ -28,7 +29,9 @@ const selection: ReportSelection = { caseId: "lake", runs: {} };
 function renderHome(): HTMLElement {
   const t = dictionaries[language];
   const home = element("main");
-  home.append(element("h1", t.title), element("p", t.notice, "notice"));
+  const title = element("h1", undefined, "home-title");
+  title.append(createLogoMark(), element("span", t.title, "visually-hidden"));
+  home.append(title, element("p", t.notice, "notice"));
   const panel = element("section", undefined, "card");
   const message = element(
     "p",
@@ -62,7 +65,9 @@ function render(): void {
   document.title = isViewer ? `${t.viewer} · flowsim` : isVerification ? `${verificationStrings[language].title} · flowsim` : t.title;
   const activeControl = document.activeElement?.getAttribute("data-testid");
   const header = element("header", undefined, "topbar");
-  const brand = element("a", t.title, "pill brand");
+  const brand = element("a", undefined, "pill brand");
+  brand.setAttribute("aria-label", t.title);
+  brand.append(createLogoMark());
   brand.href = `${base}?lang=${language}`;
   const actions = element("div", undefined, "topbar-actions");
   if (!isVerification) {
