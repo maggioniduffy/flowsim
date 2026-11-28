@@ -1,6 +1,6 @@
 # Phase 5 — Integration contract (clima-ideas)
 
-State: **pendiente** — nothing is integrated until phase 2 passes.
+State: **completa** on the flowsim side (2026-11-28). Open: the clima-ideas proof of concept (exit criterion 2) and npm publication (owner's decision). Tracking: `odd/tasks/integration-contract.md`. Hand-off: [docs/clima-ideas-handoff.md](../docs/clima-ideas-handoff.md).
 
 ## Tasks
 
@@ -18,7 +18,14 @@ State: **pendiente** — nothing is integrated until phase 2 passes.
    `maggioniduffy/clima-ideas`. Work there happens in that repository, in
    its own plan, after this contract is agreed.
 
+## Outcome (2026-11-28)
+
+- Task 1: done. `@maggioniduffy/flowsim`, built with `npm run build:lib` to `dist-lib/`, UI-free, publish-ready, **not published**.
+- Task 2: done. `schemas/scenario.v1.schema.json` (plus v0). `parseScenario` / `validateScenario` are the normative validators; the schema files are structural.
+- Task 3: done. `schemas/result.v1.schema.json` and `exportResult` / `readSideFile`.
+- Task 4: open, in clima-ideas, from the hand-off document.
+
 ## Exit criteria
 
-- Schemas published with examples and validation tests.
-- A clima-ideas-side proof of concept consumes the package (in that repo).
+- Schemas published with examples and validation tests. **Met** (`schemas/examples/`, `tests/scenario-schema.test.ts`, `tests/result-export.test.ts`, `tests/package.test.ts`).
+- A clima-ideas-side proof of concept consumes the package (in that repo). **Open.**

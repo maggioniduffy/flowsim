@@ -41,6 +41,48 @@ The root URL opens the 2D flood viewer. Playwright
 also runs the hydraulic solver on synthetic grids and compares the GPU
 readback with the CPU reference.
 
+## Use as a library
+
+Build from a local checkout and install the package tarball. Publishing to npm
+is pending the owner's decision.
+
+```bash
+# In the flowsim checkout
+npm ci
+npm run build:lib
+npm pack
+
+# In the consuming project next to the flowsim checkout
+npm install file:../flowsim/maggioniduffy-flowsim-0.0.0.tgz
+```
+
+Validate scenarios with `validateScenario` to receive the first error's path
+and message, or `parseScenario` to throw on invalid input. The JSON Schema
+files describe structure for documentation and editor support. Package
+validation also checks that times increase, point IDs are unique, and inflow
+segments start before they end.
+
+Pass a loader that returns an `ArrayBuffer` for each input URI and metadata
+identifying the solver build and verification report used for the run.
+
+```ts
+import { parseScenario, buildScenario, simulate, exportResult } from "@maggioniduffy/flowsim";
+import type { Loader, ResultExportMetadata } from "@maggioniduffy/flowsim";
+
+async function runScenario(
+  input: unknown, load: Loader, snapshotIntervalS: number, metadata: ResultExportMetadata,
+) {
+  const scenario = parseScenario(input);
+  const built = await buildScenario(scenario, load);
+  const result = await simulate(built, { backend: "cpu", snapshotIntervalS });
+  return exportResult(built, result, metadata); // JSON metadata and binary side files
+}
+```
+
+See the [scenario v0 schema](schemas/scenario.v0.schema.json),
+[scenario v1 schema](schemas/scenario.v1.schema.json), and
+[result v1 schema](schemas/result.v1.schema.json).
+
 ## Verification
 
 The runner evaluates the five synthetic cases in the
@@ -127,8 +169,8 @@ When WebGPU is available, saved depth frames stay on the GPU and a transparent W
 English). "Ejecutar demo" builds a synthetic valley in the browser (caso
 sintético: generated terrain placed near Neuquén, Manning n sin verificar)
 and runs it on WebGPU, or on the CPU reference solver when WebGPU is not
-available. "Cargar escenario" takes a scenario JSON (format v0, see
-`src/scenario/schema.ts`) together with the rasters it names; files are
+available. "Cargar escenario" takes a scenario JSON (format v0 or v1, see
+`schemas/` and `src/scenario/schema.ts`) together with the rasters it names; files are
 matched by file name.
 
 After a run the map shows depth, velocity and the maximum envelopes (max

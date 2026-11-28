@@ -1,0 +1,45 @@
+{
+  "version": 0,
+  "name": "Synthetic catchment",
+  "terrain": {
+    "dem": {
+      "uri": "synthetic-dem.tif",
+      "source": {
+        "name": "caso sintético",
+        "attribution": "caso sintético",
+        "period": "caso sintético",
+        "verified": false
+      }
+    },
+    "catchment": {
+      "type": "Polygon",
+      "coordinates": [
+        [
+          [-68.11, -39.01],
+          [-68.09, -39.01],
+          [-68.09, -38.99],
+          [-68.11, -38.99],
+          [-68.11, -39.01]
+        ]
+      ]
+    },
+    "catchmentSource": "caso sintético",
+    "catchmentPeriod": "caso sintético",
+    "cellSize": 300
+  },
+  "manning": {
+    "kind": "constant",
+    "n": 0.03,
+    "source": "caso sintético",
+    "period": "caso sintético"
+  },
+  "storm": {
+    "version": 0,
+    "source": "caso sintético",
+    "period": "caso sintético",
+    "durationS": 10,
+    "series": [{"t_s": 0, "intensity_mm_h": 36}]
+  },
+  "output": {"times_s": [0, 10]},
+  "boundaries": {"left": {"type": "outflow"}}
+}

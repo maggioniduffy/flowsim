@@ -15,7 +15,7 @@ it("requires one JSON and preserves parsing errors", async () => {
   await expect(loadScenarioFiles([new File([], "a.json"), new File([], "b.json")]))
     .rejects.toThrow("expected one scenario JSON file, got 2");
   await expect(loadScenarioFiles([new File(["{"], "a.json")])).rejects.toThrow(/^scenario JSON: /);
-  await expect(loadScenarioFiles([new File(['{"version":1}'], "a.json")]))
+  await expect(loadScenarioFiles([new File(['{"version":2}'], "a.json")]))
     .rejects.toThrow(/^version must be 0/);
 });
 
