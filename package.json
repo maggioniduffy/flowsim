@@ -1,6 +1,6 @@
 {
   "name": "@maggioniduffy/flowsim",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "license": "Apache-2.0",
   "type": "module",
   "exports": {
@@ -11,7 +11,12 @@
     "./schemas/*": "./schemas/*"
   },
   "types": "./dist-lib/index.d.ts",
-  "files": ["dist-lib", "schemas", "LICENSE", "README.md"],
+  "files": [
+    "dist-lib",
+    "schemas",
+    "LICENSE",
+    "README.md"
+  ],
   "sideEffects": false,
   "scripts": {
     "dev": "vite",

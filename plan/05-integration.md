@@ -1,6 +1,6 @@
 # Phase 5 — Integration contract (clima-ideas)
 
-State: **completa** on the flowsim side (2026-11-28). Open: the clima-ideas proof of concept (exit criterion 2) and npm publication (owner's decision). Tracking: `odd/tasks/integration-contract.md`. Hand-off: [docs/clima-ideas-handoff.md](../docs/clima-ideas-handoff.md).
+State: **completa** on the flowsim side (2026-11-28). Open: the clima-ideas proof of concept (exit criterion 2). Published to npm as 0.1.0 (2026-11-28). Tracking: `odd/tasks/integration-contract.md`. Hand-off: [docs/clima-ideas-handoff.md](../docs/clima-ideas-handoff.md).
 
 ## Tasks
 
@@ -20,7 +20,7 @@ State: **completa** on the flowsim side (2026-11-28). Open: the clima-ideas proo
 
 ## Outcome (2026-11-28)
 
-- Task 1: done. `@maggioniduffy/flowsim`, built with `npm run build:lib` to `dist-lib/`, UI-free, publish-ready, **not published**.
+- Task 1: done. `@maggioniduffy/flowsim`, built with `npm run build:lib` to `dist-lib/`, UI-free, published to npm as 0.1.0.
 - Task 2: done. `schemas/scenario.v1.schema.json` (plus v0). `parseScenario` / `validateScenario` are the normative validators; the schema files are structural.
 - Task 3: done. `schemas/result.v1.schema.json` and `exportResult` / `readSideFile`.
 - Task 4: open, in clima-ideas, from the hand-off document.

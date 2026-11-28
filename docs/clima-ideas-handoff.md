@@ -9,7 +9,7 @@ belongs in that repository's own plan.
 
 | You may expect (from `plan/05-integration.md`) | What exists now |
 |---|---|
-| An npm package on the registry | `@maggioniduffy/flowsim` **0.0.0** is ready to publish but **not published**; publishing is the owner's decision. Install from a tarball or a git checkout (section 2). There is no semver promise yet. |
+| An npm package on the registry | Published as `@maggioniduffy/flowsim` **0.1.0** (public, npm). It is pre-1.0: a minor bump may break the API, so pin the version. |
 | One scenario format | Scenario **v1** is current. **v0** files are still accepted and upgraded on read. `parseScenario` always returns a normalized v1 object with `sourceVersion: 0 \| 1`, and that object can be saved and parsed again. |
 | Validating with the JSON Schema files | The schema files only check **structure**. Rules that compare values (strictly increasing times, storm steps before `durationS`, unique point ids, inflow `start < end`) are checked **only** by package code: `validateScenario` / `parseScenario`. Validate through the package, not with ajv alone. |
 | All validation errors at once | `validateScenario` returns **only the first** broken rule (`errors` has one entry). |
@@ -22,11 +22,7 @@ belongs in that repository's own plan.
 ## 2. Install
 
 ```bash
-# In a flowsim checkout
-npm ci && npm run build:lib && npm pack     # → maggioniduffy-flowsim-0.0.0.tgz
-
-# In clima-ideas
-npm install file:../flowsim/maggioniduffy-flowsim-0.0.0.tgz
+npm install @maggioniduffy/flowsim@0.1.0
 ```
 
 ESM only. TypeScript declarations are included and resolve with
@@ -55,7 +51,7 @@ const run = await simulate(built, gpu.ok
   : { backend: "cpu", snapshotIntervalS: 60 });
 
 const { json: result, files } = exportResult(built, run, {
-  solverVersion: "0.0.0", commit: "<flowsim commit>",
+  solverVersion: "0.1.0", commit: "<flowsim commit>",
   verificationReport: { schemaVersion: 1, commitSha: "<report commit>" },
 });
 const maxH = readSideFile(result.envelopes.maxH, files.get(result.envelopes.maxH.path)!);
