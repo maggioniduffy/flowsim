@@ -37,7 +37,7 @@ npm run e2e -- --trace off  # browser tests (Playwright, Chromium)
 npm run build      # static build in dist/
 ```
 
-The status page reports the WebGPU smoke check or CPU fallback. Playwright
+The root URL opens the 2D flood viewer. Playwright
 also runs the hydraulic solver on synthetic grids and compares the GPU
 readback with the CPU reference.
 

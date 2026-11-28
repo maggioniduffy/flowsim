@@ -93,10 +93,22 @@ for (const size of [{ width: 1280, height: 800 }, { width: 375, height: 812 }]) 
       return scrolled;
     })).toBe(true);
     expect(await page.locator('[data-pane="section"]').isHidden()).toBe(true);
-    // Margins around the layout stay small.
     const box = (await page.locator('.viewer-layout').boundingBox())!;
-    expect(box.x).toBeLessThanOrEqual(16);
-    expect(box.y).toBeLessThanOrEqual(56);
+    // The user requested more space around the large cards, including 24 px side margins on desktop.
+    expect(box.x).toBeLessThanOrEqual(24);
+    // The layout starts at 92 px on desktop and 112 px with the two-row narrow header.
+    expect(box.y).toBeLessThanOrEqual(size.width > 800 ? 96 : 120);
+    if (size.width <= 800) {
+      const brand = (await page.locator('.topbar .brand').boundingBox())!;
+      const theme = (await page.getByTestId('theme-toggle').boundingBox())!;
+      const language = (await page.getByTestId('language-toggle').boundingBox())!;
+      expect(theme.y).toBe(brand.y);
+      expect(language.y).toBe(brand.y);
+      const linkTops = await page.getByRole('navigation', { name: 'Navegación principal' })
+        .getByRole('link').evaluateAll(links => links.map(link => link.getBoundingClientRect().top));
+      expect(new Set(linkTops).size).toBe(1);
+      expect(linkTops[0]).toBeGreaterThanOrEqual(brand.y + brand.height);
+    }
     // The map fills its card, also after the layout changes.
     const map = page.locator('.viewer-map');
     const canvas = map.locator('canvas');

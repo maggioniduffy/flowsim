@@ -2,6 +2,7 @@ import type { VerificationReport } from "../verification/types";
 import { element } from "./ui/dom";
 import type { mountChannel } from "./ui/channel/page";
 import { createLogoLockup } from "./ui/logo";
+import { resolveRoute } from "./ui/route";
 import { loadVerificationReport, verificationReportView, type ReportSelection } from "./ui/verification";
 import { verificationStrings } from "./ui/verification-i18n";
 import "./ui/style.css";
@@ -13,16 +14,14 @@ const root = document.querySelector<HTMLDivElement>("#app");
 if (!root) throw new Error("Missing app root");
 const app = root;
 const base = import.meta.env.BASE_URL;
-const isViewer = location.pathname.replace(/\/$/, "") === `${base}viewer`;
-const isVerification = location.pathname.replace(/\/$/, "") === `${base}verification`;
-const isChannel = location.pathname.replace(/\/$/, "") === `${base}channel`;
+const route = resolveRoute(location.pathname, base);
+const isViewer = route === "viewer";
+const isVerification = route === "verification";
 if (isViewer) document.body.classList.add("viewer-route");
+document.body.dataset.gpuStatus = "checking";
 const themePreference = matchMedia("(prefers-color-scheme: dark)");
 let manualTheme: "light" | "dark" | undefined;
 let language: Language = initialLanguage(location.search);
-let status: "checking" | "ready" | "fallback" | "error" = "checking";
-let adapterInfo = "";
-let limits = "";
 let report: VerificationReport | null | undefined;
 let viewer: { update: (language: Language, theme: "light" | "dark") => void } | undefined;
 const viewerContainer = document.createElement("main");
@@ -30,63 +29,26 @@ const channelContainer = element("main");
 let channel: ReturnType<typeof mountChannel> | undefined;
 const selection: ReportSelection = { caseId: "lake", runs: {} };
 
-function renderHome(): HTMLElement {
-  const t = dictionaries[language];
-  const home = element("main");
-  const title = element("h1", undefined, "home-title");
-  title.append(createLogoLockup(t.title, "home"));
-  home.append(title, element("p", t.notice, "notice"));
-  const panel = element("section", undefined, "card");
-  const message = element(
-    "p",
-    status === "checking"
-      ? t.checking
-      : status === "ready"
-        ? t.available
-        : status === "fallback"
-          ? t.fallback
-          : t.error,
-  );
-  message.setAttribute("role", "status");
-  panel.append(message);
-  if (status === "ready") {
-    panel.append(
-      element("p", t.smokePassed),
-      element("p", `${t.adapter} · ${adapterInfo}`),
-      element("p", `${t.limits} · ${limits}`),
-    );
-  }
-  home.append(panel);
-  return home;
-}
-
 function render(): void {
   const t = dictionaries[language];
   const theme = manualTheme ?? (themePreference.matches ? "dark" : "light");
   document.documentElement.lang = language;
   document.documentElement.dataset.theme = theme;
-  document.body.dataset.gpuStatus = status;
-  document.title = isViewer ? `${t.viewer} · flowsim` : isVerification ? `${verificationStrings[language].title} · flowsim` : isChannel ? `${t.channel} · flowsim` : t.title;
+  const title = isVerification ? verificationStrings[language].title : t[route];
+  document.title = `${title} · ${t.title}`;
   const activeControl = document.activeElement?.getAttribute("data-testid");
   const header = element("header", undefined, "topbar");
   const brand = element("a", undefined, "pill brand");
   brand.append(createLogoLockup(t.title, "bar"));
   brand.href = `${base}?lang=${language}`;
   const actions = element("div", undefined, "topbar-actions");
-  if (!isVerification) {
-    const verification = element("a", t.verification, "pill primary");
-    verification.href = `${base}verification?lang=${language}`;
-    actions.append(verification);
-  }
-  if (!isViewer) {
-    const link = element("a", t.viewer, "pill");
-    link.href = `${base}viewer?lang=${language}`;
-    actions.append(link);
-  }
-  if (!isChannel) {
-    const link = element("a", t.channel, "pill");
-    link.href = `${base}channel?lang=${language}`;
-    actions.append(link);
+  const navigation = element("nav", undefined, "topbar-navigation");
+  navigation.setAttribute("aria-label", t.navigation);
+  for (const destination of ["viewer", "channel", "verification"] as const) {
+    const link = element("a", t[destination], "pill");
+    link.href = `${base}${destination}?lang=${language}`;
+    if (destination === route) link.setAttribute("aria-current", "page");
+    navigation.append(link);
   }
   const themeToggle = element("button", theme === "light" ? t.darkTheme : t.lightTheme, "pill");
   themeToggle.dataset.testid = "theme-toggle";
@@ -104,10 +66,12 @@ function render(): void {
     history.replaceState(null, "", url);
     render();
   });
-  actions.append(themeToggle, toggle);
+  const preferences = element("div", undefined, "topbar-preferences");
+  preferences.append(themeToggle, toggle);
+  actions.append(navigation, preferences);
   header.append(brand, actions);
-  const view = isViewer ? viewerContainer : isVerification ? verificationReportView(report, selection, language) : isChannel ? channel?.view ?? channelContainer : renderHome();
-  if ((isViewer || isChannel) && view.isConnected) {
+  const view = isViewer ? viewerContainer : isVerification ? verificationReportView(report, selection, language) : channel?.view ?? channelContainer;
+  if (!isVerification && view.isConnected) {
     app.firstElementChild?.replaceWith(header);
   } else app.replaceChildren(header, view);
   viewer?.update(language, theme);
@@ -126,37 +90,27 @@ async function start(): Promise<void> {
       result.reason,
       result.detail,
     );
-    status = "fallback";
-    render();
+    document.body.dataset.gpuStatus = "fallback";
     return;
   }
-  const { adapterInfo: info, device } = result;
+  const { device } = result;
   let lost = false;
   void deviceLoss(device).then(() => {
     lost = true;
-    status = "fallback";
-    render();
+    document.body.dataset.gpuStatus = "fallback";
   });
   try {
-    adapterInfo =
-      [info?.vendor, info?.architecture, info?.device, info?.description]
-        .filter(Boolean)
-        .join(" / ") || "—";
-    limits = `maxStorageBufferBindingSize: ${device.limits.maxStorageBufferBindingSize}; maxComputeWorkgroupSizeX: ${device.limits.maxComputeWorkgroupSizeX}; maxComputeInvocationsPerWorkgroup: ${device.limits.maxComputeInvocationsPerWorkgroup}`;
     await runSmoke(device);
-    if (!lost) {
-      status = "ready";
-      render();
-    }
+    if (!lost) document.body.dataset.gpuStatus = "ready";
   } catch (error) {
     if (!lost) {
-      status = "error";
+      document.body.dataset.gpuStatus = "error";
       console.error("WebGPU smoke check failed:", error);
-      render();
     }
   }
 }
 if (isViewer) {
+  void start();
   void import("./ui/viewer/viewer").then(({ mountViewer }) => {
     viewer = mountViewer(viewerContainer, { language, theme: manualTheme ?? (themePreference.matches ? "dark" : "light") });
   });
@@ -165,11 +119,9 @@ if (isViewer) {
     (result) => { report = result; render(); },
     () => { report = null; render(); },
   );
-} else if (isChannel) {
+} else {
   void import("./ui/channel/page").then(({ mountChannel }) => {
     channel = mountChannel(language);
     render();
   });
-} else {
-  void start();
 }

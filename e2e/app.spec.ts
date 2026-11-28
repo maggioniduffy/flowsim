@@ -1,27 +1,31 @@
 import { expect, test } from '@playwright/test';
 
-test('reports the WebGPU smoke result or CPU fallback and switches language', async ({ page }) => {
+test('opens the viewer at the root and switches theme and language', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
+  await expect(page).toHaveTitle('Visor · flowsim');
+  await expect(page.locator('body')).toHaveClass('viewer-route');
+  const navigation = page.getByRole('navigation', { name: 'Navegación principal' });
+  await expect(navigation.getByRole('link')).toHaveText(['Visor', 'Perfiles de canal', 'Verificación']);
+  await expect(navigation.getByRole('link', { name: 'Visor' })).toHaveAttribute('aria-current', 'page');
   await expect(page.locator('body')).toHaveAttribute('data-gpu-status', /^(ready|fallback)$/, { timeout: 30_000 });
-  const branch = await page.locator('body').getAttribute('data-gpu-status');
-  console.log(`WebGPU test branch: ${branch}`);
-  if (branch === 'ready') {
-    await expect(page.getByRole('status')).toHaveText('WebGPU disponible');
-    await expect(page.getByText('Comprobación GPU correcta', { exact: true })).toBeVisible();
-  } else {
-    await expect(page.getByRole('status')).toHaveText('WebGPU no disponible: se usará el solver de referencia en CPU (más lento)');
-  }
-  await expect(page.getByText(/sin verificar para sitios reales/)).toBeVisible();
-  await page.getByTestId('language-toggle').click();
+  const notice = page.getByTestId('site-notice');
+  await expect(notice).toContainText('sin verificar para sitios reales');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+
+  const theme = page.getByTestId('theme-toggle');
+  await theme.click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(theme).toBeFocused();
+
+  const language = page.getByTestId('language-toggle');
+  await language.click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-  await expect(page.getByText(/not verified for real sites/)).toBeVisible();
-  if (branch === 'ready') {
-    await expect(page.getByRole('status')).toHaveText('WebGPU available');
-    await expect(page.getByText('GPU check passed', { exact: true })).toBeVisible();
-  } else {
-    await expect(page.getByRole('status')).toHaveText('WebGPU unavailable: the CPU reference solver will be used (slower)');
-  }
-  await page.getByTestId('language-toggle').click();
+  await expect(page).toHaveTitle('Viewer · flowsim');
+  await expect(notice).toContainText('unverified for real sites');
+  await expect(language).toBeFocused();
+  await language.click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'es');
 });
 
@@ -31,6 +35,7 @@ test('reports the exact CPU fallback when WebGPU is unavailable', async ({ page 
   });
   await page.goto('/?lang=en');
   await expect(page.locator('body')).toHaveAttribute('data-gpu-status', 'fallback');
-  await expect(page.getByRole('status')).toHaveText('WebGPU unavailable: the CPU reference solver will be used (slower)');
-  await expect(page.getByText('Simulator not verified for real sites.', { exact: true })).toBeVisible();
+  await expect(page).toHaveTitle('Viewer · flowsim');
+  await page.getByRole('button', { name: 'Run demo' }).click();
+  await expect(page.getByText('CPU (WebGPU unavailable)', { exact: true })).toBeVisible();
 });
