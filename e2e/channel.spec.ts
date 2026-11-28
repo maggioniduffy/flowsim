@@ -18,7 +18,11 @@ test("enters and runs a rectangular channel case and downloads its station data"
   await expect(page.getByLabel("Bottom width (m)", { exact: true })).toHaveCSS("border-radius", controlRadius);
 
   await page.getByRole("button", { name: "Calculate profiles" }).click();
-  await expect(page.getByRole("status")).toContainText("name");
+  await expect(page.getByRole("status")).toContainText("Case name");
+  const name = page.getByLabel("Case name", { exact: true });
+  await expect(name).toBeFocused();
+  await expect(name).toHaveAttribute("aria-invalid", "true");
+  await expect(name).toHaveAccessibleDescription("The case name is required.");
   const values = {
     "Case name": "Rectangular test case",
     "Data source and period": "Synthetic test inputs",
@@ -105,3 +109,61 @@ test("enters and runs a rectangular channel case and downloads its station data"
   await expect.poll(() => firstColumn.evaluate((cell) => cell.getBoundingClientRect().left)).toBeCloseTo(firstLeft, 0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
 });
+
+
+for (const language of ["es", "en"] as const) {
+  test(`guides mixed boundary entry at desktop widths in ${language}`, async ({ page }) => {
+    const es = language === "es";
+    await page.setViewportSize({ width: 800, height: 900 });
+    await page.goto(`/channel?lang=${language}`);
+    const fields = es ? {
+      "Nombre del caso": "Mix", "Ancho de base (m)": "4", "Altura de las paredes (m)": "3",
+      "n de Manning": "0.03", "Cota del fondo aguas arriba (m)": "0",
+      "Longitud del tramo (m)": "100", "Pendiente del lecho (m/m)": "0.001",
+      "Espaciado de interpolación (m)": "50", "Caudal (m³/s)": "2",
+    } : {
+      "Case name": "Mix", "Bottom width (m)": "4", "Wall height (m)": "3",
+      "Manning n": "0.03", "Upstream invert (m)": "0",
+      "Reach length (m)": "100", "Bed slope (m/m)": "0.001",
+      "Interpolation spacing (m)": "50", "Discharge (m³/s)": "2",
+    };
+    for (const [label, value] of Object.entries(fields)) {
+      await page.getByLabel(label, { exact: true }).fill(value);
+    }
+    await page.getByLabel(es ? "Régimen" : "Flow regime", { exact: true }).selectOption("mixed");
+    const upstreamLabel = es ? "Condición de borde (aguas arriba)" : "Upstream boundary condition";
+    const downstreamLabel = es ? "Condición de borde (aguas abajo)" : "Downstream boundary condition";
+    const upstream = page.getByLabel(upstreamLabel, { exact: true });
+    const downstream = page.getByLabel(downstreamLabel, { exact: true });
+    const calculate = page.getByRole("button", { name: es ? "Calcular perfiles" : "Calculate profiles" });
+    const required = es ? "Este dato es obligatorio." : "This value is required.";
+    await expect(upstream).toHaveValue("");
+    await expect(downstream).toHaveValue("");
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [800, 1024, 1200]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const field of [upstream, downstream]) {
+        const remaining = await field.evaluate((select: HTMLSelectElement) => {
+          const { font, paddingLeft, paddingRight } = getComputedStyle(select);
+          const context = document.createElement("canvas").getContext("2d")!;
+          context.font = font;
+          const longest = Math.max(...Array.from(select.options, option => context.measureText(option.text).width));
+          return select.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight) - longest;
+        });
+        expect(remaining).toBeGreaterThan(20);
+      }
+    }
+    await calculate.click();
+    await expect(upstream).toBeFocused();
+    await expect(upstream).toHaveAttribute("aria-invalid", "true");
+    await expect(upstream).toHaveAccessibleDescription(required);
+    await expect(page.getByRole("status")).toHaveText(`${upstreamLabel}: ${required}`);
+    await upstream.selectOption("critical");
+    await expect(upstream).not.toHaveAttribute("aria-invalid");
+    await calculate.click();
+    await expect(downstream).toBeFocused();
+    await expect(downstream).toHaveAttribute("aria-invalid", "true");
+    await expect(downstream).toHaveAccessibleDescription(required);
+    await expect(page.getByRole("status")).toHaveText(`${downstreamLabel}: ${required}`);
+  });
+}
