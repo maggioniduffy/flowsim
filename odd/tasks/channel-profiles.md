@@ -20,9 +20,9 @@ Objective: let students do the UNC hydrology practical (1D steady gradually-vari
 |----|-------|-------|--------|--------|
 | T0 | S1 | delegated: Codex Sol (role override), parallel with T1 | completa (RED 7 fails → GREEN 14/14 focused; typecheck, eslint) | 1a5b1da |
 | T1 | S2 | delegated: Codex Sol (role override), parallel with T0 | completa (RED 28+1 → GREEN 29/29 focused; typecheck, eslint) | see L10 |
-| T2 | S3 | delegated: Codex Sol | en curso | — |
-| T3 | S4 | delegated: Codex Sol; Astra numerical review | pendiente | — |
-| T4 | S5 | delegated: Codex Sol; Astra numerical review | pendiente | — |
+| T2 | S3 | delegated: Codex Sol | completa (RED 23 + 2 regressions → GREEN 26/26 focused; typecheck, eslint) | see git log |
+| T3 | S4 | delegated: Codex Sol (one worker with T4: dependent); Astra numerical review | en curso | — |
+| T4 | S5 | delegated: Codex Sol (with T3); Astra numerical review | en curso | — |
 | T5 | S6 | delegated: Codex Sol | pendiente | — |
 | T6 | S7 | delegated: Codex Sol | pendiente | — |
 | T7 | S8 | delegated: Codex Sol | pendiente | — |
@@ -39,3 +39,4 @@ Objective: let students do the UNC hydrology practical (1D steady gradually-vari
 - L8 (2026-11-27) User: "Claro, pensa que es una app para uso publico, general, que los del cursado podranusar, pero es variable no especifica para ellos". S7/S8 reworded: general public tool; no course names, exercise presets or student-only wording in UI or docs.
 - L9 (2026-11-27) User: "Todo es para uso publico, lo hecho hasta hoy tambien". Checked tracked files outside plan/ and odd/: no course-specific wording. Open point raised to user: the catalogue publishes values from an unpublished student report (permission to redistribute not confirmed).
 - L10 T1 reviewed by Opus (area/perimeter clipping, pressure moment, conveyance split, alpha/beta, channel Froude). Limitation: interpolation needs equal point and roughness counts. Committed as PR2 slice start.
+- L11 (2026-11-27) User on redistributing the unpublished report values: "Me lo permiten". Option 1 kept: catalogue stays with the citation; open point from L9 closed.
