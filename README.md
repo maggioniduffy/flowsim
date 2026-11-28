@@ -151,6 +151,16 @@ Programmatic use: `simulate(built, { backend, snapshotIntervalS })` in
 
 To load GLO-30 in the browser, deploy the [DEM proxy](worker/dem-proxy/README.md), set `VITE_DEM_PROXY_URL` to its base URL when starting or building the viewer, and select `scenarios/neuquen-glo30-browser.json` in the viewer. The proxy deployment is manual.
 
+## Steady 1D channel profiles
+
+Compute water-surface and energy profiles for user-entered prismatic or
+surveyed open channels. The solver balances energy with the standard-step
+method and uses specific force to locate a stationary hydraulic jump in
+mixed flow. The numerical checks use synthetic reference cases, and
+results for real sites remain *sin verificar*. See the
+[Spanish user guide](docs/perfiles-1d.md) and the
+[phase 6 verification criteria](plan/06-channel-profiles.md#exit-criteria-frozen-before-running).
+
 ## Deploy (proposal)
 
 Static assets on Cloudflare Workers, as in clima-ideas:
