@@ -13,8 +13,8 @@ implementation and CI are green, but those checks still need evidence.
 | 3 | Terrain and scenario: GeoTIFF / GLO-30, catchment clip, Manning map, hyetograph | completa | [plan/03-terrain-scenario.md](plan/03-terrain-scenario.md) |
 | 4 | Viewer: animated depth/velocity, max envelope, time series, cross-sections | completa (implementación; abiertas: overlay GPU **sin verificar en hardware**, tolerancia de corrida larga sólo con neuquen-glo30-test — ver log del plan 04) | [plan/04-viewer.md](plan/04-viewer.md) |
 | 5 | Integration contract: npm core package + JSON scenario/result for clima-ideas | completa (abierta: prueba de concepto en clima-ideas; publicada en npm 0.1.0) | [plan/05-integration.md](plan/05-integration.md) |
-| 6 | Steady 1D channel profiles (general tool) + Córdoba Manning catalogue | completa (abierta: CI, rama sin publicar) | [plan/06-channel-profiles.md](plan/06-channel-profiles.md) |
-| 7 | Event basin hydrology (general tool): losses, unit hydrograph, routing, design storms, Tc, rational method, morphometry | pendiente | [plan/07-event-hydrology.md](plan/07-event-hydrology.md) |
+| 6 | Steady 1D channel profiles (general tool) + Córdoba Manning catalogue | completa | [plan/06-channel-profiles.md](plan/06-channel-profiles.md) |
+| 7 | Event basin hydrology (general tool): losses, unit hydrograph, routing, design storms, Tc, rational method, morphometry | en curso | [plan/07-event-hydrology.md](plan/07-event-hydrology.md) |
 
 ## Decisions (2026-11-23)
 

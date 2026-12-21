@@ -1,6 +1,6 @@
 # Phase 7 — Event basin hydrology
 
-State: **pendiente** (planned 2026-11-28; implementation not started).
+State: **en curso** (planned 2026-11-28; started 2026-12-20). Feature doc: odd/tasks/event-hydrology.md.
 
 Original, general-purpose event rainfall-runoff tool for public use
 (motivated by, but not specific to, the UNC "Hidrología y Procesos
@@ -114,3 +114,4 @@ past 400 lines).
 
 - 2026-11-28: phase planned from the UNC course practical; user decisions
   1–4 recorded above. User: "just the plan, don't start".
+- 2026-12-20: implementation approved, delivery `stacked-to-main`.
