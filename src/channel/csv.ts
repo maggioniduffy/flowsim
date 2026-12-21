@@ -1,3 +1,4 @@
+import { csvComments, csvNumber, csvRecord } from "../core/csv";
 import type { ChannelCase } from "./case";
 import type { ProfileRow } from "./profile";
 import type { ChannelCaseResult } from "./run";
@@ -28,21 +29,7 @@ const METADATA = {
   },
 };
 
-const format = new Intl.NumberFormat("en-US", { useGrouping: false, minimumFractionDigits: 3, maximumFractionDigits: 3 });
-const slopeFormat = new Intl.NumberFormat("en-US", { useGrouping: false, minimumFractionDigits: 6, maximumFractionDigits: 6 });
-
-export function csvNumber(value: number, slope = false): string {
-  if (!Number.isFinite(value)) return "";
-  return (slope ? slopeFormat : format).format(value);
-}
-
-export function csvRecord(fields: readonly string[]): string {
-  return fields.map((field) => /[",\r\n]/.test(field) ? `"${field.replaceAll('"', '""')}"` : field).join(",");
-}
-
-function comments(label: string, value: string): string[] {
-  return value.split(/\r\n|\r|\n/).map((line) => csvRecord([`# ${label}`, line]));
-}
+export { csvNumber, csvRecord } from "../core/csv";
 
 function stationRecord(row: ProfileRow): string {
   return csvRecord([
@@ -91,11 +78,11 @@ export function channelProfileCsv(
   const settings = `regime=${result.regime}; friction=${friction}; contraction=${contractionCoefficient ?? "solver default"}; expansion=${expansionCoefficient ?? "solver default"}; spacing=${channelCase.spacing} m; boundaries=${boundaries}`;
   const labels = METADATA[language];
   return [
-    ...comments(labels.case, channelCase.name),
-    ...comments(labels.provenance, channelCase.provenance),
-    ...comments(labels.solver, settings),
-    ...comments(labels[summary[0]], summary[1]),
-    ...comments(labels.notice, labels.userData),
+    ...csvComments(labels.case, channelCase.name),
+    ...csvComments(labels.provenance, channelCase.provenance),
+    ...csvComments(labels.solver, settings),
+    ...csvComments(labels[summary[0]], summary[1]),
+    ...csvComments(labels.notice, labels.userData),
     csvRecord(HEADERS[language]),
     ...rows.map(stationRecord),
     "",
