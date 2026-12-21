@@ -9,6 +9,9 @@ vi.mock("../src/ui/viewer/viewer", () => ({
 vi.mock("../src/ui/channel/page", () => ({
   mountChannel: () => ({ view: document.createElement("main"), update() {} }),
 }));
+vi.mock("../src/ui/hydrology/page", () => ({
+  mountHydrology: () => ({ view: document.createElement("main"), update() {} }),
+}));
 vi.mock("../src/ui/verification", () => ({
   loadVerificationReport: async () => null,
   verificationReportView: () => document.createElement("main"),
@@ -60,11 +63,15 @@ it.each([
   ["/viewer/", "/", "viewer"],
   ["/channel", "/", "channel"],
   ["/verification/", "/", "verification"],
+  ["/hydrology", "/", "hydrology"],
+  ["/hydrology/", "/", "hydrology"],
   ["/unknown", "/", "viewer"],
   ["/flowsim", "/flowsim/", "viewer"],
   ["/flowsim/", "/flowsim/", "viewer"],
   ["/flowsim/channel/", "/flowsim", "channel"],
   ["/flowsim/verification", "/flowsim/", "verification"],
+  ["/flowsim/hydrology/", "/flowsim/", "hydrology"],
+  ["/flowsim-extra/hydrology", "/flowsim/", "viewer"],
   ["/flowsim-extra/channel", "/flowsim/", "viewer"],
 ])("resolves %s under the base %s to %s", async (pathname, base, route) => {
   const { resolveRoute } = await import("../src/ui/route");
@@ -76,6 +83,7 @@ it.each([
   ["/viewer/", "viewer"],
   ["/channel", "channel"],
   ["/verification", "verification"],
+  ["/hydrology", "hydrology"],
 ])("renders the same header links on %s with %s current", async (pathname, current) => {
   const app = await loadApp(pathname);
   const [header] = app.children;
@@ -88,6 +96,7 @@ it.each([
   ])).toEqual([
     ["a", "Viewer", "/viewer?lang=en", current === "viewer" ? "page" : undefined],
     ["a", "Channel profiles", "/channel?lang=en", current === "channel" ? "page" : undefined],
+    ["a", "Hydrology", "/hydrology?lang=en", current === "hydrology" ? "page" : undefined],
     ["a", "Verification", "/verification?lang=en", current === "verification" ? "page" : undefined],
   ]);
   expect(preferences.children[0].getAttribute("aria-label")).toBe("Menu");
