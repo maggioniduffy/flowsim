@@ -8,7 +8,7 @@ import { button, choice, grid } from "../channel/controls";
 import { element } from "../dom";
 import { hydroToolStrings } from "../hydrology-i18n";
 import type { Language } from "../i18n";
-import { toolActions, toolDetails, toolField, toolStatus, issueMessage } from "./tools";
+import { toolActions, toolDetails, toolField, toolStatus, issueMessage, type GeometryOrigin } from "./tools";
 import { workerTask } from "./worker-task";
 
 const demProxy = import.meta.env.VITE_DEM_PROXY_URL;
@@ -17,7 +17,7 @@ const accepts = (file: File) => /\.(?:geojson|json|kml|kmz|zip)$/i.test(file.nam
 export function mountMorphometry(initialLanguage: Language, action: {
   basinTarget: () => string | undefined;
   applyArea: (area: number) => string | undefined;
-  useGeometry: (group: ConcentrationGeometryGroup, inputs: ConcentrationDraft, source: string) => void;
+  useGeometry: (group: ConcentrationGeometryGroup, inputs: ConcentrationDraft, origin: GeometryOrigin) => void;
 }) {
   const controller = createMorphometryController(async (task, signal) => {
     let dem: GeometryWorkerInput["dem"];
@@ -127,8 +127,13 @@ export function mountMorphometry(initialLanguage: Language, action: {
       const { measurement, features, index, fileName } = controller.state;
       if (!measurement || index === undefined) return;
       const feature = features[index];
+      const { source, period, issues } = measurement.values;
+      const origin = {
+        source: source ? `${fileName} · ${source.name}` : fileName,
+        period: period ?? source?.period,
+      };
       result.append(element("h3", feature.name),
-        element("p", `${t.source} · ${fileName}`),
+        element("p", `${t.source} · ${fileName}${source ? "" : ` · ${t.unspecifiedPeriod}`}`),
         element("p", `${t.projection} · ${t.localTm}`, "muted"));
       if (measurement.kind === "basin") {
         const v = measurement.values;
@@ -143,8 +148,6 @@ export function mountMorphometry(initialLanguage: Language, action: {
           [t.endElevationM, v.endElevationM, "m"], [t.elevationDropM, v.elevationDropM, "m"],
           [t.channelSlopeMPerM, v.channelSlopeMPerM, "m/m"]]);
       }
-      const { source, period, issues } = measurement.values;
-      const origin = [fileName, source?.name, period].filter(Boolean).join(" · ");
       if (measurement.kind === "basin") {
         result.append(toolActions(button(t.useBasinInputs, () =>
           action.useGeometry("basin", basinConcentrationInputs(measurement.values), origin))));
@@ -224,6 +227,7 @@ export function mountMorphometry(initialLanguage: Language, action: {
   controller.subscribe(() => refresh());
   return {
     view,
+    resetCase() { applied = undefined; refresh(); },
     refreshTarget() { refresh(); },
     update(next: Language) { language = next; draw(); },
   };

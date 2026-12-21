@@ -170,6 +170,9 @@ const enIssues: typeof esIssues = {
 export const hydroIssues = { es: esIssues, en: enIssues };
 
 const esTools = {
+  unspecifiedPeriod: es.unspecifiedPeriod,
+  manualInputs: "Ingresaste estos valores sin especificar fuente ni período.",
+  otherManualInputs: "Ingresaste los demás valores sin especificar fuente ni período.",
   tools: "Herramientas de diseño", designStorm: "Tormenta de diseño", concentration: "Tiempo de concentración",
   rational: "Chequeo racional", morphometry: "Morfometría", cancel: "Cancelar", choose: "Elegí una opción",
   durations: "Duraciones IDF (min)", years: "Períodos de retorno IDF (años)", intensities: "Intensidades IDF (mm/h)",
@@ -234,6 +237,9 @@ const esTools = {
 };
 
 const enTools: typeof esTools = {
+  unspecifiedPeriod: en.unspecifiedPeriod,
+  manualInputs: "You entered these values without specifying a source or period.",
+  otherManualInputs: "You entered the remaining values without specifying a source or period.",
   tools: "Design tools", designStorm: "Design storm", concentration: "Time of concentration",
   rational: "Rational check", morphometry: "Morphometry", cancel: "Cancel", choose: "Choose an option",
   durations: "IDF durations (min)", years: "IDF return periods (years)", intensities: "IDF intensities (mm/h)",

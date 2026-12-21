@@ -166,7 +166,8 @@ four runs including the base case.
   transverse Mercator centred on the geometry. Attributes are displayed
   as supplied. Explicitly apply an area or copy concentration inputs to
   use them in the case.
-- Fetch GLO-30 elevation if the installation has a configured proxy.
+- Select **Fetch GLO-30 elevation** to add elevations. They are available
+  on the public site. Other installations need a configured proxy.
   When elevation data are unavailable, morphometry reports planimetric
   measurements. If the DEM has gaps or lacks coverage, check the
   warning before using elevations. For elevations relative to the

@@ -321,7 +321,9 @@ test("builds tools from entered values and applies only explicit choices", async
   const number = new Intl.NumberFormat("es", { maximumSignificantDigits: 4 });
   for (const depth of storm.blockDepthsMm) await expect(page.getByTestId("design-storm-result")).toContainText(number.format(depth));
   await expect(page.getByLabel("Lluvia asignada").locator("option")).toHaveCount(2);
-  await page.getByRole("button", { name: "Agregar tormenta a las lluvias" }).click();
+  const addStorm = page.getByRole("button", { name: "Agregar tormenta a las lluvias" });
+  await addStorm.click();
+  await expect(addStorm).toBeDisabled();
   await expect(page.getByLabel("Lluvia a editar").locator("option:checked")).toHaveText("Tormenta de diseño");
   await expect(page.getByLabel("Fuente", { exact: true })).toHaveValue("IDF de prueba");
   await expect(page.getByLabel("Período", { exact: true })).toHaveValue("1981–2010");
@@ -379,6 +381,14 @@ test("builds tools from entered values and applies only explicit choices", async
   await page.getByRole("button", { name: "Ejecutar", exact: true }).click();
   await expect(page.getByTestId("hydro-outlet")).toBeVisible();
   await expect(page.getByTestId("rational-result")).toContainText(number.format(rationalPeakDischargeM3s(0.6, 32, 2)));
+  const manual = "Ingresaste estos valores sin especificar fuente ni período.";
+  await expect(page.getByLabel("Longitud del cauce principal de Kirpich (m)")).toHaveAccessibleDescription(manual);
+  await expect(page.getByTestId("rational-result")).toContainText(manual);
+  await expect(page.getByTestId("morphometry-result")).toContainText("cuenca.geojson · período sin especificar");
+  const appliedTc = page.getByText(/^Tiempo de concentración aplicado a/);
+  const appliedArea = page.getByText(/^Área aplicada a/);
+  await expect(appliedTc).toBeVisible();
+  await expect(appliedArea).toBeVisible();
   for (const theme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: theme });
     for (const size of [{ width: 1280, height: 800 }, { width: 375, height: 812 }, { width: 640, height: 400 }]) {
@@ -394,6 +404,12 @@ test("builds tools from entered values and applies only explicit choices", async
       }
     }
   }
+  await page.getByRole("button", { name: "Cargar caso sintético" }).click();
+  await expect(appliedTc).toHaveCount(0);
+  await expect(appliedArea).toHaveCount(0);
+  await expect(addStorm).toBeEnabled();
+  await expect(page.getByText("11,56 min", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("morphometry-result")).toContainText(number.format(measured.basinAreaKm2));
 });
 
 
@@ -460,7 +476,7 @@ test("replaces absent geometry inputs and keeps source attribution only on copie
   await expect(basinSlope).toHaveValue("");
   await expect(channelSlope).toHaveValue("0.03");
   const area = page.getByLabel("Área de la cuenca (km²)");
-  await expect(area).toHaveAccessibleDescription(/nueva\.geojson/);
+  await expect(area).toHaveAccessibleDescription(/nueva\.geojson · período sin especificar/);
 
   await page.getByLabel("Archivo de geometría").setInputFiles({
     name: "cauce.geojson", mimeType: "application/geo+json", buffer: Buffer.from(JSON.stringify(features[1])),
@@ -473,7 +489,7 @@ test("replaces absent geometry inputs and keeps source attribution only on copie
   const length = page.getByLabel("Longitud del cauce principal de Kirpich (m)");
   await expect(length).toHaveAccessibleDescription(/cauce\.geojson/);
   await area.fill("3");
-  await expect(area).not.toHaveAccessibleDescription(/nueva\.geojson/);
+  await expect(area).toHaveAccessibleDescription("Ingresaste los demás valores sin especificar fuente ni período.");
   await expect(length).toHaveAccessibleDescription(/cauce\.geojson/);
 });
 

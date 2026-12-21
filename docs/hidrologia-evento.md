@@ -166,8 +166,9 @@ hasta cuatro corridas incluida la base.
   transversa local centrada en la geometría. Los atributos se muestran
   tal como vienen en el archivo. Para usar un área o un dato de
   concentración en el caso tenés que aplicarlo explícitamente.
-- Consultá GLO-30 si la instalación tiene configurado el proxy. Sin DEM
-  disponible solo se muestran medidas planimétricas. Si el DEM tiene
+- Para sumar cotas, elegí **Consultar elevación GLO-30**. Están
+  disponibles en el sitio público. En otra instalación necesitás configurar un proxy. Sin un DEM
+  solo se muestran medidas planimétricas. Si el DEM tiene
   huecos o no cubre la entidad, revisá el aviso antes de usar las cotas.
   Para alturas respecto de la salida necesitás ingresar su longitud y
   latitud en grados.

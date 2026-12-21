@@ -1,6 +1,6 @@
 # Phase 7 — Event basin hydrology
 
-State: **completa** (planned 2026-11-28; started 2026-12-20; finished 2026-12-21; open: live GLO-30 elevation on the public site). Feature doc: odd/tasks/event-hydrology.md.
+State: **completa** (planned 2026-11-28; started 2026-12-20; finished 2026-12-21). Feature doc: odd/tasks/event-hydrology.md.
 
 Original, general-purpose event rainfall-runoff tool for public use
 (motivated by, but not specific to, the UNC "Hidrología y Procesos
@@ -116,5 +116,7 @@ past 400 lines).
   1–4 recorded above. User: "just the plan, don't start".
 - 2026-12-20: implementation approved, delivery `stacked-to-main`.
 - 2026-12-21: T0 to T8 implemented and reviewed. User: "No importa el
-  curso de mi facultad", so the course-area criterion is dropped, not run. The public
-  site has no elevation proxy yet; it follows in a separate pull request.
+  curso de mi facultad", so the course-area criterion is dropped, not run.
+- 2026-12-21: Vercel now serves GLO-30 through `/dem` (#48). On the public
+  site, a 3.85 km² polygon near Neuquén returned 307.6 to 352.5 m.
+  Results for real sites remain **sin verificar**.
