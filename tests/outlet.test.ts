@@ -51,7 +51,7 @@ it("routes around active terrain and drains a concave catchment", () => {
   for (const k of outlet.path) {
     expect(t.active[k]).toBe(0);
     expect(t.rainFactors[k]).toBe(0);
-    expect(t.z[k]).toBe(t.z[index]);
+    expect(t.z[k]).toBeCloseTo(t.z[previous] - outlet.slope * t.grid.dx);
     expect(Math.abs(k % nx - previous % nx) +
       Math.abs(Math.floor(k / nx) - Math.floor(previous / nx))).toBe(1);
     previous = k;
@@ -61,7 +61,8 @@ it("routes around active terrain and drains a concave catchment", () => {
     previous < nx || previous >= nx * (ny - 1)).toBe(true);
   const state = createState(t.grid);
   state.z.set(t.z);
-  const rain = 0.01, duration = 300;
+  // Allow the wave to traverse the longer isolated channel.
+  const rain = 0.01, duration = 900;
   const solver = new ReferenceSolver(t.grid, state, {
     rain: { series: [{ time: 0, value: rain }], factors: t.rainFactors },
     boundaries: { [outlet.edge]: { type: "outflow" } },

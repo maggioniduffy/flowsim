@@ -3,6 +3,7 @@ import type { Boundary, Edge } from "../core/scenario";
 import type { CatchmentPolygon } from "../terrain/clip";
 import type { DemSource } from "../terrain/dem";
 import type { ManningValue } from "../terrain/manning";
+import type { OutletCondition, OutletPoint } from "../terrain/outlet";
 
 /** Validated version-zero scenario. */
 export interface ScenarioV0 {
@@ -28,7 +29,7 @@ export interface ScenarioV0 {
   output: { times_s: number[] };
 }
 
-type ScenarioBoundary = Exclude<Boundary, { type: "inflow" }> |
+type ScenarioBoundary = { type: "wall" } | { type: "outflow" } |
   (Extract<Boundary, { type: "inflow" }> & { source: string; period: string });
 
 export interface OutputPoint {
@@ -38,7 +39,11 @@ export interface OutputPoint {
 }
 
 /** The normalized scenario, including the version of the input JSON. */
-export interface ScenarioV1 extends Omit<ScenarioV0, "version" | "output"> {
+export interface ScenarioV1 extends Omit<ScenarioV0, "version" | "output" | "terrain"> {
+  terrain: Omit<ScenarioV0["terrain"], "outlet"> & {
+    outlet?: OutletPoint;
+    outletCondition?: OutletCondition;
+  };
   version: 1;
   sourceVersion: 0 | 1;
   boundaries?: Partial<Record<Edge, ScenarioBoundary>>;
@@ -165,7 +170,8 @@ export function parseScenario(json: unknown): ScenarioV1 {
   const requireProvenance = sourceVersion === 1;
   const name = str(root.name, "name", true);
   const t = obj(root.terrain, "terrain", ["dem", "catchment",
-    "catchmentSource", "catchmentPeriod", "cellSize", "zone", "wallHeight", "outlet"]);
+    "catchmentSource", "catchmentPeriod", "cellSize", "zone", "wallHeight", "outlet",
+    ...(v1 ? ["outletCondition"] : [])]);
   const d = obj(t.dem, "terrain.dem", ["uri", "window", "source"]);
   const s = obj(d.source, "terrain.dem.source", ["name", "attribution",
     "period", "url", "verticalDatum", "verified"]);
@@ -201,11 +207,28 @@ export function parseScenario(json: unknown): ScenarioV1 {
     throw new RangeError("terrain.zone must be an integer from 1 to 60");
   const wallHeight = t.wallHeight === undefined ? undefined :
     positive(t.wallHeight, "terrain.wallHeight");
-  let outlet: { lon: number; lat: number } | undefined;
+  let outlet: OutletPoint | undefined;
   if (t.outlet !== undefined) {
-    const o = obj(t.outlet, "terrain.outlet", ["lon", "lat"]);
+    const o = obj(t.outlet, "terrain.outlet", v1 ? ["lon", "lat", "snap"] : ["lon", "lat"]);
     outlet = { lon: num(o.lon, "terrain.outlet.lon"),
       lat: num(o.lat, "terrain.outlet.lat") };
+    if (o.snap !== undefined) {
+      const snap = obj(o.snap, "terrain.outlet.snap", ["maxDistance"]);
+      outlet.snap = { maxDistance: positive(snap.maxDistance, "terrain.outlet.snap.maxDistance") };
+    }
+  }
+  let outletCondition: OutletCondition | undefined;
+  if (t.outletCondition !== undefined) {
+    const path = "terrain.outletCondition";
+    const option = obj(t.outletCondition, path, ["kind", "slope"]);
+    const { kind } = option;
+    if (kind === "normalDepth") {
+      outletCondition = option.slope === undefined ? { kind }
+        : { kind, slope: positive(option.slope, path + ".slope") };
+    } else if (kind === "criticalDepth" || kind === "zeroGradient") {
+      obj(option, path, ["kind"]);
+      outletCondition = { kind };
+    } else throw new RangeError(path + ".kind is invalid");
   }
   const m = obj(root.manning, "manning", ["kind", "n", "source", "raster",
     "table", "period"]);
@@ -261,7 +284,7 @@ export function parseScenario(json: unknown): ScenarioV1 {
     catchmentPeriod: !v1 && t.catchmentPeriod === undefined ? "" :
       str(t.catchmentPeriod, "terrain.catchmentPeriod", requireProvenance),
     cellSize: positive(t.cellSize, "terrain.cellSize"),
-    zone, wallHeight, outlet,
+    zone, wallHeight, outlet, outletCondition,
   }, manning, storm, solver: { order, cfl, dryThreshold },
   boundaries: v1 ? parseBoundaries(root.boundaries) : undefined,
   output: { times_s: times, points: parsePoints(output.points) } });

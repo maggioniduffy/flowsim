@@ -1,5 +1,6 @@
 import type { BuiltScenario } from "../scenario/build";
 import type { OutputPoint } from "../scenario/schema";
+import { cellCentre } from "./geo";
 import { pointSeries } from "./sample";
 import type { RunResult } from "./simulate";
 
@@ -15,6 +16,13 @@ export interface SideFileRef<U extends Units = Units> {
 }
 
 export type VerificationReportRef = { schemaVersion: 1; commitSha: string };
+
+export interface ExportedOutlet extends Pick<BuiltScenario["outlet"],
+  "edge" | "condition" | "slope" | "slopeSource" | "undrainedComponents" | "snap"> {
+  lon: number;
+  lat: number;
+  drainCells: number;
+}
 
 export interface ResultExportMetadata {
   solverVersion: string;
@@ -109,6 +117,12 @@ export function exportResult(built: BuiltScenario, run: RunResult, meta: ResultE
   }));
   const synthetic = meta.synthetic ?? (provenance.length > 0 && provenance.every(entry => entry.period === syntheticCase));
 
+  const { index, edge, path, condition, slope, slopeSource, undrainedComponents, snap } = built.outlet;
+  const [lon, lat] = cellCentre(built.terrain, index % nx, Math.floor(index / nx));
+  const outlet: ExportedOutlet = {
+    lon, lat, edge, drainCells: path.length, condition, slope, slopeSource,
+    undrainedComponents, ...(snap && { snap: { ...snap } }),
+  };
   const json = {
     schemaVersion: 1 as const,
     metadata: {
@@ -122,6 +136,7 @@ export function exportResult(built: BuiltScenario, run: RunResult, meta: ResultE
       intervalGrown: run.intervalGrown,
     },
     scenario: { name: scenario.name, sourceVersion: scenario.sourceVersion ?? scenario.version },
+    outlet,
     provenance,
     grid: { nx, ny, dx, dy, crs: { ...crs }, origin: { ...origin } },
     envelopes: {
