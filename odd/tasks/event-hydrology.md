@@ -85,7 +85,7 @@ S8 and S9 follow `plan/07-event-hydrology.md` and are detailed here before each 
 | T3 | S4 | 3 | delegated: Codex Sol, parallel with T1+T2, disjoint files; review Codex Terra | completa (published example within 0.005 m³/s; end-to-end balance ≤ 0.5 %, fails at 7.02 % with lag storage zeroed) | see git log |
 | T4 | S5 | 4 | delegated: Codex Sol, parallel with T5, disjoint files | completa (GREEN 17/17 focused; formulas within 1e-9 relative) | see git log |
 | T5 | S6 | 5 | delegated: Codex Sol, parallel with T4, disjoint files | completa (GREEN; area within 3.4e-6 of the geodesic reference; course file check not possible, L17) | see git log |
-| T6 | S7 | 6 | delegated: Codex Sol | en curso | |
+| T6 | S7 | 6 | delegated: Codex Sol | completa (RED 11 missing exports → GREEN; full suite 742/742) | see git log |
 | T7 | S8 | 7 | delegated: Codex Sol | pendiente | |
 | T8 | S9 | 7 | delegated: Codex Sol | pendiente | |
 
@@ -113,3 +113,4 @@ S8 and S9 follow `plan/07-event-hydrology.md` and are detailed here before each 
 - L20 Sources seen in this second reading: Témez (BOE-A-2016-2405, 2.2.2.5) and Giandotti (civil protection manual, p. 39) opened. NEH-630 (2025 edition: lag 1900, 0.6 and Kirpich 0.007; an older draft prints 0.0078) and California 11.9 (Cafferata et al.) only as search excerpts. HDS-2 did not open, so Kirpich 0.0078 and rational eq. 6.10 were read in HDS-2 only by the T4 worker; the rational factor 3.6 follows from the units.
 - L21 KML fix verified by Opus (three RED → 24/24 in the geometry file; the namespaces were read in the WorldWind constants, not in the original Google schema). Seam check for PR 4 and PR 5: typecheck, eslint, npm test 731/731 with two processes under CPU and memory limits.
 - L22 PR 5 slice committed on its branch (2e2cfad, 9582646). S7 detailed; T6 started.
+- L23 T6 reviewed by Opus: S7 covered. Limits: 20,160 steps and 600,000 step × element units. The channel CSV now shares its helpers with src/core/csv.ts; the worker compared 6,175 bytes of output with the previous code and found no difference, and the existing channel tests pass unedited. Measured by Opus at the limits with rain in every step and long basins: up to about 6 s per run, balance error below 1e-14. For T7: run in a web worker with a cancel button, as in /channel. Seam check: typecheck, eslint, npm test 742/742. Risk: item 3 (shared CSV helpers), covered by that comparison.
