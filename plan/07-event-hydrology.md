@@ -1,6 +1,6 @@
 # Phase 7 — Event basin hydrology
 
-State: **en curso** (planned 2026-11-28; started 2026-12-20). Feature doc: odd/tasks/event-hydrology.md.
+State: **completa** (planned 2026-11-28; started 2026-12-20; finished 2026-12-21; open: the course-area check, whose files are not available, and live GLO-30 elevation on the public site). Feature doc: odd/tasks/event-hydrology.md.
 
 Original, general-purpose event rainfall-runoff tool for public use
 (motivated by, but not specific to, the UNC "Hidrología y Procesos
@@ -115,3 +115,6 @@ past 400 lines).
 - 2026-11-28: phase planned from the UNC course practical; user decisions
   1–4 recorded above. User: "just the plan, don't start".
 - 2026-12-20: implementation approved, delivery `stacked-to-main`.
+- 2026-12-21: T0 to T8 implemented and reviewed. The local check against the
+  course areas was not run because its files are not available. The public
+  site has no elevation proxy yet; it follows in a separate pull request.
