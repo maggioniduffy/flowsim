@@ -1,6 +1,6 @@
 # Phase 7 — Event basin hydrology
 
-State: **en curso** (planned 2026-11-28; started 2026-12-20). Feature doc: odd/tasks/event-hydrology.md.
+State: **completa** (planned 2026-11-28; started 2026-12-20; finished 2026-12-21; open: live GLO-30 elevation on the public site). Feature doc: odd/tasks/event-hydrology.md.
 
 Original, general-purpose event rainfall-runoff tool for public use
 (motivated by, but not specific to, the UNC "Hidrología y Procesos
@@ -89,7 +89,7 @@ past 400 lines).
 - Network: rain − losses = outflow + storage at end within 0.5 %.
 - Morphometry on synthetic geometry (known square, known polyline, planar
   synthetic DEM): area ≤ 0.1 %, length ≤ 0.1 %, slope ≤ 1 %.
-- Local only, not committed: the course KMZ (`unc/Shapes.rar`) imports and
+- *Dropped by the user on 2026-12-21, not run.* Local only, not committed: the course KMZ (`unc/Shapes.rar`) imports and
   computed areas are within 1 % of its `Areakm2` attributes
   (C1 3.7519, C2 1.89245, C3 3.78964 km²; attribute provenance **sin
   verificar**).
@@ -115,3 +115,6 @@ past 400 lines).
 - 2026-11-28: phase planned from the UNC course practical; user decisions
   1–4 recorded above. User: "just the plan, don't start".
 - 2026-12-20: implementation approved, delivery `stacked-to-main`.
+- 2026-12-21: T0 to T8 implemented and reviewed. User: "No importa el
+  curso de mi facultad", so the course-area criterion is dropped, not run. The public
+  site has no elevation proxy yet; it follows in a separate pull request.

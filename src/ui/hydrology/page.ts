@@ -1,37 +1,23 @@
 import type { HydroCaseV0, HydroRunWarning } from "../../hydro";
 import { createHydroController, MAX_HYDRO_FILE_BYTES, type HydroIssue, type HydroSolve } from "../../results/hydro-controller";
 import { dictionaries, type Language } from "../i18n";
-import { hydroIssues, hydroStrings } from "../hydrology-i18n";
+import { hydroIssues, hydroStrings, hydroToolStrings } from "../hydrology-i18n";
 import { element } from "../dom";
 import { button, download } from "../channel/controls";
 import { clearFieldIssue } from "../channel/form-errors";
 import { attachDropZone } from "../drop-zone";
-import { draftInput, hydroDraft, syntheticCase, type ElementDraft } from "./draft";
-import { draftItemName, drawing, hydroEditor, refreshDraftLabels } from "./editor";
+import { draftInput, hydroDraft, rainDraft, syntheticCase, type ElementDraft } from "./draft";
+import { draftItemName, drawing, hydroEditor, refreshDraftLabels, showRainBlock } from "./editor";
 import { hydroResults, type ResultSelection } from "./results";
 import type { HydroWorkerInput } from "./solve-worker";
+import { workerTask } from "./worker-task";
+import { mountDesignTools } from "./tools";
+import { mountMorphometry } from "./morphometry";
 
-const solveInWorker: HydroSolve = (input, scenarioIds, signal) => new Promise((resolve, reject) => {
-  const worker = new Worker(new URL("./solve-worker.ts", import.meta.url), { type: "module" });
-  function finish() {
-    worker.terminate();
-    signal.removeEventListener("abort", abort);
-  }
-  function abort() {
-    finish();
-    reject(signal.reason);
-  }
-  signal.addEventListener("abort", abort, { once: true });
-  worker.onmessage = ({ data }: MessageEvent<Awaited<ReturnType<HydroSolve>>>) => { finish(); resolve(data); };
-  worker.onerror = (event) => { finish(); reject(event.error ?? new Error(event.message)); };
-  worker.onmessageerror = () => { finish(); reject(new Error("Invalid hydrology worker response")); };
-  try {
-    worker.postMessage({ input, scenarioIds } satisfies HydroWorkerInput);
-  } catch (error) {
-    finish();
-    reject(error);
-  }
-});
+const solveInWorker: HydroSolve = (input, scenarioIds, signal) => workerTask(
+  new Worker(new URL("./solve-worker.ts", import.meta.url), { type: "module" }),
+  { input, scenarioIds } satisfies HydroWorkerInput, signal,
+);
 
 function controls(root: HTMLElement): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>("[data-channel-focus]"));
@@ -59,6 +45,7 @@ export function mountHydrology(initialLanguage: Language) {
     diagram: true, kind: "" as ElementDraft["kind"] | "", compared: new Set<string>(),
     element: undefined as string | undefined, rain: undefined as string | undefined, scenario: undefined as string | undefined,
   };
+  let tcScenario: { id: string; scenario: string } | undefined;
   const current: ResultSelection = { rainRun: 0, exportRun: 0 };
 
   const view = element("main", undefined, "channel-page hydro-page");
@@ -89,15 +76,76 @@ export function mountHydrology(initialLanguage: Language) {
   const stale = element("p", undefined, "notice");
   stale.setAttribute("role", "status");
   const resultWarnings = element("ul", undefined, "notice hydro-warnings");
+  const overview = element("div");
   const results = element("div", undefined, "channel-results hydro-results");
-  resultsPanel.append(resultTitle, stale, resultWarnings, results);
-  workspace.append(form, resultsPanel);
+  const design = mountDesignTools(language, {
+    addStorm(data) {
+      const id = crypto.randomUUID();
+      const name = hydroToolStrings[language].designStorm;
+      draft.hyetographs.push(rainDraft({ id, name, data }));
+      selection.rain = id;
+      edit();
+      drawEditor();
+    },
+    concentrationTarget() {
+      const target = concentrationTarget();
+      return target && { label: target.label, ready: Boolean(target.transform.method) };
+    },
+    applyConcentration(minutes) {
+      const target = concentrationTarget();
+      if (!target?.transform.method) return;
+      target.transform.values.timeOfConcentrationMinutes = String(minutes);
+      edit();
+      drawEditor();
+      return target.label;
+    },
+  });
+  const morphometry = mountMorphometry(language, {
+    useGeometry: design.useGeometry,
+    basinTarget() {
+      const item = activeBasin();
+      return item && draftItemName(draft, item, hydroStrings[language]);
+    },
+    applyArea(area) {
+      const item = activeBasin();
+      if (!item) return;
+      item.areaKm2 = String(area);
+      edit();
+      drawEditor();
+      return draftItemName(draft, item, hydroStrings[language]);
+    },
+  });
+  const tools = element("section", undefined, "card hydro-tools-panel");
+  const toolsTitle = element("h2");
+  tools.append(toolsTitle, design.tools, morphometry.view);
+  const left = element("div", undefined, "hydro-left");
+  left.append(form, tools);
+  resultsPanel.append(resultTitle, stale, resultWarnings, overview, design.rationalBox, results);
+  workspace.append(left, resultsPanel);
   view.append(heading, notice, workspace);
-  form.addEventListener("focusin", ({ target }) => {
+  left.addEventListener("focusin", ({ target }) => {
     if (target instanceof HTMLElement && target.getBoundingClientRect().top < notice.getBoundingClientRect().bottom) {
       target.scrollIntoView({ block: "start" });
     }
   });
+
+  function activeBasin(id = selection.element): ElementDraft | undefined {
+    return draft.elements.find(item => item.id === id && item.kind === "subbasin");
+  }
+
+  function concentrationTarget() {
+    const item = activeBasin(tcScenario?.id);
+    if (!item) return;
+    const t = hydroStrings[language];
+    const label = draftItemName(draft, item, t);
+    if (!tcScenario) return { transform: item.transform, label: `${label} · ${t.base}` };
+    if (selection.scenario !== tcScenario.scenario) return;
+    const scenario = draft.scenarios.find(({ id }) => id === tcScenario?.scenario);
+    const override = scenario?.overrides.find(({ element }) => element === item.id);
+    if (scenario && override?.transform) return {
+      transform: override.transform, label: `${label} · ${draftItemName(draft, scenario, t)}`,
+    };
+  }
 
   function report(text: string): void {
     message = text;
@@ -113,6 +161,8 @@ export function mountHydrology(initialLanguage: Language) {
     if (renamed) {
       refreshDraftLabels(editor);
       if (resultDraft === draft) drawResults();
+      design.refreshTarget();
+      morphometry.refreshTarget();
     }
   }
 
@@ -122,6 +172,7 @@ export function mountHydrology(initialLanguage: Language) {
   }
 
   function selectElement(id: string, focus?: string): void {
+    tcScenario = undefined;
     selection.element = id;
     current.element = id;
     drawEditor(focus);
@@ -146,7 +197,16 @@ export function mountHydrology(initialLanguage: Language) {
       ? (document.activeElement as HTMLElement).dataset.channelFocus : undefined);
     editor.replaceChildren(...hydroEditor(draft, selection, hydroStrings[language], {
       edit, redraw: drawEditor, report, compare, selectElement,
+      concentrationAction: hydroToolStrings[language].useTc,
+      openStorm: design.openStorm, stormAction: hydroToolStrings[language].openStorm,
+      openConcentration(id, scenario) {
+        tcScenario = scenario ? { id, scenario } : undefined;
+        design.refreshTarget();
+        design.openConcentration();
+      },
     }));
+    design.refreshTarget();
+    morphometry.refreshTarget();
     refreshDiagram(true);
     focusControl(editor, active);
     drawStatus();
@@ -154,6 +214,7 @@ export function mountHydrology(initialLanguage: Language) {
 
   function replaceDraft(input: HydroCaseV0, example: boolean): void {
     draft = hydroDraft(input);
+    tcScenario = undefined;
     selection.rain = draft.hyetographs[0]?.id;
     selection.scenario = draft.scenarios[0]?.id;
     selection.element = draft.elements.find(({ kind }) => kind === "outlet")?.id;
@@ -209,6 +270,7 @@ export function mountHydrology(initialLanguage: Language) {
     label.htmlFor = loadFile.id;
     fileActions.append(open, label, loadFile, save);
     notice.textContent = t.notice;
+    toolsTitle.textContent = hydroToolStrings[language].tools;
     heading.replaceChildren(element("h1", dictionaries[language].hydrology), element("p", t.intro), fileActions);
   }
 
@@ -226,7 +288,12 @@ export function mountHydrology(initialLanguage: Language) {
     if (target) {
       const index = Number(target[2]);
       if (target[1] === "elements") selection.element = draft.elements[index]?.id;
-      if (target[1] === "hyetographs") selection.rain = draft.hyetographs[index]?.id;
+      if (target[1] === "hyetographs") {
+        const rain = draft.hyetographs[index];
+        selection.rain = rain?.id;
+        const block = /\.series\[(\d+)\]/.exec(issue.path);
+        if (rain && block) showRainBlock(rain, Number(block[1]));
+      }
       if (target[1] === "scenarios") selection.scenario = draft.scenarios[index]?.id;
       drawEditor();
     }
@@ -353,13 +420,18 @@ export function mountHydrology(initialLanguage: Language) {
       if (current.rainRun >= result.runs.length) current.rainRun = 0;
       const liveDraft = resultDraft === draft ? draft : undefined;
       const scroll = resultsPanel.scrollTop;
-      results.replaceChildren(...hydroResults(result, current, language, controller, drawResults, chartLayout.signal,
+      const [metrics, ...content] = hydroResults(result, current, language, controller, drawResults, chartLayout.signal,
         liveDraft && ((collection, id, fallback) => {
           const item = liveDraft[collection].find(entry => entry.id === id);
           return item ? draftItemName(liveDraft, item, t) : fallback;
-        })));
+        }));
+      overview.replaceChildren(metrics);
+      results.replaceChildren(...content);
       resultsPanel.scrollTop = scroll;
-    } else results.replaceChildren(element("p", t.emptyResults, "channel-empty muted"));
+    } else {
+      overview.replaceChildren(element("p", t.emptyResults, "channel-empty muted"));
+      results.replaceChildren();
+    }
     focusControl(results, focus);
   }
 
@@ -375,7 +447,8 @@ export function mountHydrology(initialLanguage: Language) {
     revision++;
     afterCancel = false;
     message = "";
-    void controller.run(draftInput(draft), [...selection.compared]);
+    const comparisons = draft.scenarios.filter(({ id }) => selection.compared.has(id)).map(({ id }) => id);
+    void controller.run(draftInput(draft), comparisons);
   });
 
   let lastResult = controller.state.result;
@@ -401,6 +474,8 @@ export function mountHydrology(initialLanguage: Language) {
     update(next: Language): void {
       if (next === language) return;
       language = next;
+      design.update(next);
+      morphometry.update(next);
       message = "";
       drawHeading();
       drawEditor();

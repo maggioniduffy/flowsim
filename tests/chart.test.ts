@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { lineChart } from '../src/ui/chart';
+import { plotChart } from '../src/ui/plot/chart';
 import { verificationPlot } from '../src/ui/verification-plot';
 
 class Node {
@@ -75,6 +76,15 @@ it('preserves verification series geometry when laying out HTML axes', () => {
   expect(nodes(svg, 'polyline').map(n => n.attributes.class)).toEqual(['numeric', 'analytic']);
   expect(nodes(svg, 'polyline')[0].attributes.points).toBe('62.00,170.45 398.00,95.00');
 });
+
+it.each([["hydro", "0"], ["channel", "2"], ["viewer", "2"]] as const)(
+  "applies the zero baseline only to hydrology charts (%s)", (variant, first) => {
+    const chart = plotChart({ title: "Flow", xLabel: "Time", yLabel: "Flow (m³/s)", language: "en",
+      series: [{ name: "Base", style: "water", values: [[0, 2], [5, 3]] }] }, variant) as unknown as Node;
+    const y = nodes(chart, "div").find(node => node.className === "plot-y-ticks");
+    expect(y?.children[0].textContent).toBe(first);
+  },
+);
 
 it('renders 300,000 points without exceeding argument limits', () => {
   const values: [number, number][] = Array.from({ length: 300_000 }, (_, i) => [i, i]);

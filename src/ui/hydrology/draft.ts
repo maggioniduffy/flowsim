@@ -1,4 +1,5 @@
-import { parseHydroCase, type HydroCaseV0, type HydroElement } from "../../hydro";
+import { hydroNumber as numeric } from "../../results/hydro-tools";
+import { parseHydroCase, type HydroCaseV0, type HydroElement, type HydroHyetograph } from "../../hydro";
 import type { Language } from "../i18n";
 import { hydroStrings } from "../hydrology-i18n";
 
@@ -112,11 +113,7 @@ export function hydroDraft(input?: HydroCaseV0): HydroDraft {
       });
       return draft;
     }),
-    hyetographs: hyetographs.map(({ id, name, data }) => ({
-      id, name, source: data.source, period: data.period, verified: data.verified, mode: "intensity",
-      durationS: String(data.durationS), returnPeriodYears: data.returnPeriodYears?.toString() ?? "",
-      series: data.series.map(({ t_s, intensity_mm_h }) => ({ t_s: String(t_s), amount: String(intensity_mm_h) })),
-    })),
+    hyetographs: hyetographs.map(rainDraft),
     scenarios: scenarios.map(({ id, name, overrides }) => ({
       id, name, overrides: overrides.map(({ element, hyetograph, ...blocks }) => ({
         element, ...(hyetograph !== undefined && { hyetograph }),
@@ -126,10 +123,12 @@ export function hydroDraft(input?: HydroCaseV0): HydroDraft {
   };
 }
 
-function numeric(value: string | undefined): number {
-  const text = value?.trim() ?? "";
-  return /^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:e[+-]?\d+)?$/i.test(text)
-    ? Number(text.replace(",", ".")) : NaN;
+export function rainDraft({ id, name, data }: HydroHyetograph): RainDraft {
+  return {
+    id, name, source: data.source, period: data.period, verified: data.verified, mode: "intensity",
+    durationS: String(data.durationS), returnPeriodYears: data.returnPeriodYears?.toString() ?? "",
+    series: data.series.map(({ t_s, intensity_mm_h }) => ({ t_s: String(t_s), amount: String(intensity_mm_h) })),
+  };
 }
 
 function blockInput(key: MethodBlock, draft: BlockDraft): unknown {

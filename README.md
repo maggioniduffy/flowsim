@@ -270,6 +270,16 @@ results for real sites remain *sin verificar*. See the
 [Spanish user guide](docs/perfiles-1d.md) and the
 [phase 6 verification criteria](plan/06-channel-profiles.md#exit-criteria-frozen-before-running).
 
+## Event hydrology
+
+Use `/hydrology` to build rainfall–runoff events with user-entered data,
+compare scenarios, and export hydrographs and summaries. The design
+tools cover IDF storms, time of concentration, rational peak checks and
+morphometry. Real-site results remain *unverified*. Follow the worked
+synthetic example in the [Spanish guide](docs/hidrologia-evento.md) or the
+[English guide](docs/event-hydrology.md), or load the
+[example case](docs/examples/event-hydrology.json).
+
 ## Deploy (proposal)
 
 Static assets on Cloudflare Workers, as in clima-ideas:
@@ -279,7 +289,7 @@ name. The name in the configuration is a proposal; deployment is not automatic.
 
 On Vercel, the Vite preset builds with `npm run build` and serves `dist/`.
 `vercel.json` rewrites every path that is not a static file to `index.html`,
-so `/viewer`, `/verification` and `/channel` load directly and on reload.
+so `/viewer`, `/verification`, `/channel` and `/hydrology` load directly and on reload.
 
 ## Licence
 

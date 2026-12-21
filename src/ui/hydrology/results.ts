@@ -10,7 +10,7 @@ type Controller = ReturnType<typeof createHydroController>;
 type Result = NonNullable<Controller["state"]["result"]>;
 export interface ResultSelection { element?: string; rain?: string; rainRun: number; exportRun: number }
 
-function dataTable(headers: readonly string[], rowCount: number, rowAt: (row: number) => string[],
+export function dataTable(headers: readonly string[], rowCount: number, rowAt: (row: number) => string[],
   more: string, labelColumns = 0): HTMLElement {
   const table = element("table", undefined, "channel-table");
   const head = table.createTHead().insertRow();
@@ -151,15 +151,30 @@ export function hydroResults(
     )));
   }
 
-  const styles = ["water", "scenario-1", "scenario-2", "scenario-3"] as const;
-  const flow: PlotOptions["series"] = runs.map((run, i) => ({
-    name: runName(run), style: styles[i],
+  const palette = ["scenario-1", "scenario-2", "scenario-3"] as const;
+  type ScenarioStyle = typeof palette[number];
+  const styles = new Map<string, ScenarioStyle>();
+  const active = new Set(runs.map(({ scenario }) => scenario?.id));
+  // Keep the first three case scenarios in their own slots even when some are unchecked.
+  caseData.scenarios.slice(0, palette.length).forEach(({ id }, index) => {
+    if (active.has(id)) styles.set(id, palette[index]);
+  });
+  const freeStyles = palette.filter(style => ![...styles.values()].includes(style));
+  for (const { scenario } of runs) {
+    if (scenario && !styles.has(scenario.id)) styles.set(scenario.id, freeStyles.shift()!);
+  }
+  const flow: PlotOptions["series"] = runs.map(run => ({
+    name: runName(run), style: run.scenario ? styles.get(run.scenario.id)! : "water",
     values: run.elements.get(selected.id)!.outflowM3s.map((q, j) => [times[j], q]),
   }));
   charts.append(plotChart({
     title: `${t.flowTitle} · ${elementName(selected)}`, language, xLabel: t.time, yLabel: t.flowUnit, series: flow,
-    timeDomain, labelEnds: true, readoutFormat, layoutSignal,
-  }, "hydro"), tableDetails(t.flowData, () => dataTable([t.time, ...flow.map(({ name }) => `${name} (m³/s)`)],
+    timeDomain, readoutFormat, layoutSignal,
+  }, "hydro"));
+  if (flow.some(({ values }) => values.some(([, q]) => q < 0))) {
+    charts.append(element("p", t.negativeFlow, "notice"));
+  }
+  charts.append(tableDetails(t.flowData, () => dataTable([t.time, ...flow.map(({ name }) => `${name} (m³/s)`)],
     times.length, i => [exact(times[i]), ...flow.map(row => value(row.values[i][1]))], t.showMore)));
 
   const summary = element("section", undefined, "hydro-charts");

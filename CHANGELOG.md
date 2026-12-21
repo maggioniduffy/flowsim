@@ -15,6 +15,9 @@
 
 ### Added
 
+- Event hydrology at `/hydrology` with case editing, scenario comparison,
+  design tools, and bilingual guides with a loadable synthetic example.
+
 - Scenario v1 accepts `terrain.outletCondition` for normal depth with an
   optional slope, critical depth, or the legacy zero-gradient condition.
   Set `terrain.outlet.snap.maxDistance` in metres to opt into snapping.
