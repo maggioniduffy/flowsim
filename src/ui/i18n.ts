@@ -4,6 +4,7 @@ export const dictionaries = {
   es: {
     viewer: "Visor",
     channel: "Perfiles de canal",
+    hydrology: "Hidrología",
     verification: "Verificación",
     darkTheme: "Tema oscuro",
     lightTheme: "Tema claro",
@@ -15,6 +16,7 @@ export const dictionaries = {
   en: {
     viewer: "Viewer",
     channel: "Channel profiles",
+    hydrology: "Hydrology",
     verification: "Verification",
     darkTheme: "Dark theme",
     lightTheme: "Light theme",

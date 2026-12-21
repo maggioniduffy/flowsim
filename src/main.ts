@@ -1,5 +1,6 @@
 import type { VerificationReport } from "../verification/types";
 import { element } from "./ui/dom";
+import type { mountHydrology } from "./ui/hydrology/page";
 import type { mountChannel } from "./ui/channel/page";
 import { createLogoLockup } from "./ui/logo";
 import { resolveRoute } from "./ui/route";
@@ -27,8 +28,8 @@ let preferencesListeners: AbortController | undefined;
 let report: VerificationReport | null | undefined;
 let viewer: { update: (language: Language, theme: "light" | "dark") => void } | undefined;
 const viewerContainer = document.createElement("main");
-const channelContainer = element("main");
-let channel: ReturnType<typeof mountChannel> | undefined;
+const editorContainer = element("main");
+let editor: ReturnType<typeof mountChannel> | ReturnType<typeof mountHydrology> | undefined;
 const selection: ReportSelection = { caseId: "lake", runs: {} };
 
 function render(): void {
@@ -46,7 +47,7 @@ function render(): void {
   const actions = element("div", undefined, "topbar-actions");
   const navigation = element("nav", undefined, "topbar-navigation");
   navigation.setAttribute("aria-label", t.navigation);
-  for (const destination of ["viewer", "channel", "verification"] as const) {
+  for (const destination of ["viewer", "channel", "hydrology", "verification"] as const) {
     const link = element("a", t[destination], "pill");
     link.href = `${base}${destination}?lang=${language}`;
     if (destination === route) link.setAttribute("aria-current", "page");
@@ -123,12 +124,12 @@ function render(): void {
   preferences.append(menuButton, dropdown);
   actions.append(navigation, preferences);
   header.append(brand, actions);
-  const view = isViewer ? viewerContainer : isVerification ? verificationReportView(report, selection, language) : channel?.view ?? channelContainer;
+  const view = isViewer ? viewerContainer : isVerification ? verificationReportView(report, selection, language) : editor?.view ?? editorContainer;
   if (!isVerification && view.isConnected) {
     app.firstElementChild?.replaceWith(header);
   } else app.replaceChildren(header, view);
   viewer?.update(language, theme);
-  channel?.update(language);
+  editor?.update(language);
   if (preferencesOpen && activeControl === "theme-toggle") themeToggle.focus();
   if (preferencesOpen && activeControl === "language-toggle") toggle.focus();
   if (activeControl === "preferences-menu") menuButton.focus();
@@ -173,9 +174,14 @@ if (isViewer) {
     (result) => { report = result; render(); },
     () => { report = null; render(); },
   );
+} else if (route === "hydrology") {
+  void import("./ui/hydrology/page").then(({ mountHydrology }) => {
+    editor = mountHydrology(language);
+    render();
+  });
 } else {
   void import("./ui/channel/page").then(({ mountChannel }) => {
-    channel = mountChannel(language);
+    editor = mountChannel(language);
     render();
   });
 }

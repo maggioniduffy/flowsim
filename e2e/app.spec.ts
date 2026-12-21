@@ -7,7 +7,7 @@ test('opens the viewer at the root and switches theme and language', async ({ pa
   await expect(page).toHaveTitle('Visor · flowsim');
   await expect(page.locator('body')).toHaveClass('viewer-route');
   const navigation = page.getByRole('navigation', { name: 'Navegación principal' });
-  await expect(navigation.getByRole('link')).toHaveText(['Visor', 'Perfiles de canal', 'Verificación']);
+  await expect(navigation.getByRole('link')).toHaveText(['Visor', 'Perfiles de canal', 'Hidrología', 'Verificación']);
   await expect(navigation.getByRole('link', { name: 'Visor' })).toHaveAttribute('aria-current', 'page');
   await expect(page.locator('body')).toHaveAttribute('data-gpu-status', /^(ready|fallback)$/, { timeout: 30_000 });
   const notice = page.getByTestId('site-notice');

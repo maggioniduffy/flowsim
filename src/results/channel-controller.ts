@@ -1,3 +1,4 @@
+import { fileStem } from "./file-name";
 import {
   ChannelCaseRangeError, DepthRangeError, SectionRangeError, channelProfileCsv, directStepWorksheet,
   directStepWorksheetCsv, parseChannelCase, runChannelCase, serializeChannelCase,
@@ -30,13 +31,8 @@ export function channelIssue(error: unknown, fallback: ChannelIssueCode = "CHANN
   return { code: fallback, path: "$" };
 }
 
-function fileStem(name: string): string {
-  return name.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80) || "channel";
-}
-
 function profileStem(channelCase: ChannelCase, discharge: number): string {
-  return `${fileStem(channelCase.name)}-q${discharge}`;
+  return `${fileStem(channelCase.name, "channel")}-q${discharge}`;
 }
 
 /** Validate editor and file input, own the current result, and prepare export files. */
@@ -91,7 +87,7 @@ export function createChannelController(solve: Solver = runChannelCase) {
     reportIssue,
     caseDownload(input: unknown): ChannelFile | undefined {
       const channelCase = validate(input);
-      if (channelCase) return { name: `${fileStem(channelCase.name)}.json`, content: serializeChannelCase(channelCase) };
+      if (channelCase) return { name: `${fileStem(channelCase.name, "channel")}.json`, content: serializeChannelCase(channelCase) };
     },
     async run(input: unknown): Promise<void> {
       stopRun();

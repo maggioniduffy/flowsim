@@ -60,20 +60,22 @@ Scope, decisions and frozen exit criteria: `plan/07-event-hydrology.md` (read "D
   - Work limit: a run rejects a case beyond a documented limit of time steps and of total work (steps × elements, counting Muskingum subreaches), with a stable code, before allocating anything. Such a case still loads and can be edited. At least 7 days at 1 minute (10,080 steps) with 50 elements must run.
   - JSON: save then load then run gives identical results, for the base case and every scenario. Reuse `parseHydroCase` and `serializeHydroCase`.
   - CSV: one file of hydrographs for one run (time in minutes, date-time with the offset of the case start, one flow column per element) and one summary file for several runs (one row per scenario and element). Both start with comment lines for case name, provenance, scenario, rain source and period, and a notice that the data come from the user and are unverified for real sites. Spanish and English headers with units, as in `src/channel/csv.ts`, and the same escaping and number format through shared helpers. User text cannot become a spreadsheet formula.
-- S8 (T7) `/hydrology` UI, i18n es/en, Arena design, one Playwright spec.
-  Design notes from the UI review of 2026-12-20 (orchestrator proposals, to confirm with the user before T7 starts):
-  - Same shell as `/channel`: form on the left, results on the right. The schematic drawn from the tree is the selector: choosing an element opens its form and its hydrograph. Each element is a real button, and the tree is also available as a list.
-  - The outlet result comes first: peak flow, time to peak and runoff volume as text figures with units, then the hydrograph, then the summary table.
+- S8 (T7) `/hydrology` page, i18n es/en, Arena design, one Playwright spec. The user confirmed the layout on 2026-12-20 (L24).
+  - Shell and structure as in `/channel`: form on the left, results on the right, one column at 800 px or less. New entry in the shared navigation.
+  - The schematic is drawn from the tree (no drag and drop) and is the selector: choosing an element opens its form and its hydrograph. Each element is a real button with a name, and the same tree is available as a list.
+  - Elements can be added, removed and connected from forms, for all kinds and methods of S1. Parser errors appear next to their field, translated by `code` and `path`; unsaved invalid input is not lost.
+  - Rain: typed blocks (depth or intensity) or a design storm from a typed IDF table (S5). Time of concentration shows the five methods side by side with missing inputs, applicability and citations; the user chooses one, none is applied by itself. Rational peak available as a check. Each length input names the definition of its method (L13). English notes from the modules are translated by method key in the dictionaries.
+  - Morphometry: import a file (S6), choose a feature, show area, perimeter and length. Elevation statistics need a DEM: use the existing GLO-30 path when it is available and say plainly when it is not. File attributes are shown as given, never used as computed values.
+  - Results: the outlet comes first with peak flow, time to peak and runoff volume as text figures with units; then the hydrograph; then the summary table (peak flow, time to peak, runoff volume, losses).
   - Rain and flow are two stacked charts that share the time axis, never one chart with two y axes. Rain as bars split into losses and excess.
-  - Scenario comparison: the base case in `--water`, the others in ink with different dashes, each line labelled at its end; no more than four at once. Colour is never the only cue.
-  - Charts have a pointer and keyboard readout of the values at a time, and a table with the same data.
-  - Warnings (coarse time step, Muskingum stability) appear next to the field that causes them and say what to change.
-  - The time-of-concentration lengths (main channel, longest watercourse, longest flow path) each have a one-line definition visible beside the field, and each result shows its method and citation.
-  - The number of time steps is shown before running, with an upper limit.
-  - Spanish uses voseo, as `/channel` does. Focus must reach 3:1 contrast in both themes.
-- S9 (T8) README section and user guide with a worked example on user-entered data.
+  - Scenarios: create, rename, delete, override whole blocks. Comparison of up to four at once, counting the base case: base in `--water`, the others in ink with different dashes, each line labelled at its end. Colour is never the only cue.
+  - Charts reuse the shared pointer and keyboard readout of the UI review fixes and offer a table with the same data.
+  - Warnings (coarse time step, Muskingum stability, balance, event not receded) appear next to the field that causes them, or in the results when no field does, and say what to change.
+  - Runs happen in a web worker with a cancel button, as in `/channel`. An edited case marks old results as outdated.
+  - Save and load JSON, download both CSV files. A synthetic example case loads from a button, labelled "caso sintético".
+  - Every number carries its source and period or "caso sintético"; the notice "sin verificar para sitios reales" stays visible.
+- S9 (T8) README section and `docs/` user guide in Spanish and English with a worked example on user-entered synthetic data. Every figure in the guide comes from a run that a test repeats. It states what is sin verificar and that no course data are included.
 
-S8 and S9 follow `plan/07-event-hydrology.md` and are detailed here before each task starts.
 
 ## Tasks
 
@@ -86,8 +88,9 @@ S8 and S9 follow `plan/07-event-hydrology.md` and are detailed here before each 
 | T4 | S5 | 4 | delegated: Codex Sol, parallel with T5, disjoint files | completa (GREEN 17/17 focused; formulas within 1e-9 relative) | see git log |
 | T5 | S6 | 5 | delegated: Codex Sol, parallel with T4, disjoint files | completa (GREEN; area within 3.4e-6 of the geodesic reference; course file check not possible, L17) | see git log |
 | T6 | S7 | 6 | delegated: Codex Sol | completa (RED 11 missing exports → GREEN; full suite 742/742) | see git log |
-| T7 | S8 | 7 | delegated: Codex Sol | pendiente | |
-| T8 | S9 | 7 | delegated: Codex Sol | pendiente | |
+| T7a | S8: page, schematic, element and rain forms (typed hyetograph), run, results, scenarios, files | 7 | delegated: Codex Sol | completa (RED five browser defects → GREEN; 335 focused unit tests, 12 browser tests) | |
+| T7b | S8: design storm from IDF, time of concentration, rational check, morphometry import | 8 | delegated: Codex Sol | pendiente | |
+| T8 | S9 | 8 | delegated: Codex Sol | pendiente | |
 
 ## Log
 
@@ -114,3 +117,7 @@ S8 and S9 follow `plan/07-event-hydrology.md` and are detailed here before each 
 - L21 KML fix verified by Opus (three RED → 24/24 in the geometry file; the namespaces were read in the WorldWind constants, not in the original Google schema). Seam check for PR 4 and PR 5: typecheck, eslint, npm test 731/731 with two processes under CPU and memory limits.
 - L22 PR 5 slice committed on its branch (2e2cfad, 9582646). S7 detailed; T6 started.
 - L23 T6 reviewed by Opus: S7 covered. Limits: 20,160 steps and 600,000 step × element units. The channel CSV now shares its helpers with src/core/csv.ts; the worker compared 6,175 bytes of output with the previous code and found no difference, and the existing channel tests pass unedited. Measured by Opus at the limits with rain in every step and long basins: up to about 6 s per run, balance error below 1e-14. For T7: run in a web worker with a cancel button, as in /channel. Seam check: typecheck, eslint, npm test 742/742. Risk: item 3 (shared CSV helpers), covered by that comparison.
+- L24 (2026-12-20) User on the proposed `/hydrology` layout: "dale, me sirve así, arrancá con /hydrology cuando termines con UI". S8 and S9 detailed from that proposal and the phase plan. T7 starts after the UI review fixes, on top of them.
+- L25 The nine UI fixes are reviewed and committed on `maggioniduffy/ui-review-fixes` (0558afb) and merged into the page branch, so `/hydrology` uses the shared readout and focus style. Delivery order: that PR first, then this stack. T7 is split by Opus into T7a and T7b (PR 7 and PR 8) because `/channel` alone took about 1,150 lines; the scope is unchanged. Local heavy commands are pinned with taskset, since the CPU quota is not enforced in the user scope.
+- L26 (2026-12-20) User: "dale, subí los siete PR". Pushed and opened, not merged: UI fixes #39 (base main); phase 7 parts 1 to 6 are #40 (base main), #41, #42, #43, #44 and #45, each based on the previous branch. The CI jobs passed on all seven. Merge in order and retarget each child to main after its parent merges. Parts 7 and 8 need a separate go-ahead to push.
+- L27 T7a reviewed by Opus: S8 covered for its part. Ten fixes requested and verified, among them internal ids shown for unnamed rainfall, a rain readout that named the wrong interval, outflow labelled as runoff, and a notice that hid form fields. Opus then limited displayed times to 12 significant digits, because a 0.1 min step would show 0.30000000000000004. The page has not been checked on a real phone or with a screen reader. Risk: item 3 (shared chart readout, file names) and item 4 (worker cancellation), covered by the controller and chart tests; full suites run in CI.

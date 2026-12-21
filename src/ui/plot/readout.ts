@@ -3,12 +3,18 @@ import { chartStrings, type Language } from "../i18n";
 import { svgNode } from "./svg";
 
 export type PlotSeries = { name: string; values: readonly (readonly [number, number])[] };
-type ReadoutOptions = {
+export type PlotReadoutFormat = {
+  formatX?: (value: number) => string;
+  formatY?: (value: number) => string;
+};
+
+type ReadoutOptions = PlotReadoutFormat & {
   language: Language;
   xLabel: string;
   yLabel: string;
   series: readonly PlotSeries[];
   x: (value: number) => number;
+  intervalBounds?: readonly number[];
   viewBox: readonly [number, number, number, number];
 };
 
@@ -20,9 +26,9 @@ export function restorePlotReadout(previous: HTMLElement, next: HTMLElement, foc
   if (focused) next.focus({ preventScroll: true });
 }
 
-/** Read the nearest plotted sample without interpolating across series or gaps. */
+/** Read a plotted sample or the containing interval without interpolating. */
 export function plotReadout(plot: HTMLElement, svg: SVGSVGElement,
-  { language, xLabel, yLabel, series, x, viewBox }: ReadoutOptions): HTMLElement {
+  { language, xLabel, yLabel, series, x, viewBox, intervalBounds, formatX, formatY }: ReadoutOptions): HTMLElement {
   const readout = element("div", undefined, "chart-readout");
   readout.setAttribute("aria-live", "polite");
   readout.setAttribute("aria-atomic", "true");
@@ -37,7 +43,11 @@ export function plotReadout(plot: HTMLElement, svg: SVGSVGElement,
   plot.tabIndex = 0;
   plot.setAttribute("aria-description", chartStrings[language].inspect);
   const format = new Intl.NumberFormat(language, { maximumSignificantDigits: 8 });
+  const displayX = formatX ?? ((value: number) => format.format(value));
+  const displayY = formatY ?? ((value: number) => format.format(value));
   const unit = yLabel.match(/\(([^()]*)\)$/)?.[1];
+  const timeUnit = intervalBounds ? xLabel.match(/ \(([^()]*)\)$/) : undefined;
+  const intervalLabel = xLabel.slice(0, timeUnit?.index ?? xLabel.length);
   let index: number | undefined;
   // Index only on interaction. Most charts are shown without inspecting a sample.
   let data: { values: Map<number, number | number[]>[]; samples: number[] } | undefined;
@@ -56,7 +66,7 @@ export function plotReadout(plot: HTMLElement, svg: SVGSVGElement,
       }
       return byX;
     });
-    data = { values, samples: [...sampleXs].sort((a, b) => a - b) };
+    data = { values, samples: intervalBounds?.slice(0, -1) ?? [...sampleXs].sort((a, b) => a - b) };
     return data;
   };
   function show(sampleIndex: number): void {
@@ -65,16 +75,19 @@ export function plotReadout(plot: HTMLElement, svg: SVGSVGElement,
     if (sample === undefined || index === sampleIndex) return;
     index = sampleIndex;
     plot.dataset.sampleX = String(sample);
-    const position = String(x(sample));
+    const end = intervalBounds?.[sampleIndex + 1];
+    const position = String(end === undefined ? x(sample) : (x(sample) + x(end)) / 2);
     marker.setAttribute("x1", position);
     marker.setAttribute("x2", position);
     marker.setAttribute("visibility", "visible");
-    const rows = [element("span", `${xLabel}: ${format.format(sample)}`, "num")];
+    const sampleText = end === undefined ? `${xLabel}: ${displayX(sample)}`
+      : `${intervalLabel}: ${displayX(sample)}–${displayX(end)}${timeUnit ? ` ${timeUnit[1]}` : ""}`;
+    const rows = [element("span", sampleText, "num")];
     series.forEach(({ name }, i) => {
       const value = values[i].get(sample);
       const label = name.replace(/\s*\([^()]*\)$/, "");
       const text = value === undefined ? "—"
-        : (Array.isArray(value) ? value : [value]).map(v => `${format.format(v)}${unit ? ` ${unit}` : ""}`).join(" / ");
+        : (Array.isArray(value) ? value : [value]).map(v => `${displayY(v)}${unit ? ` ${unit}` : ""}`).join(" / ");
       rows.push(element("span", `${label}: ${text}`, "num"));
     });
     readout.replaceChildren(...rows);
@@ -94,7 +107,8 @@ export function plotReadout(plot: HTMLElement, svg: SVGSVGElement,
       if (x(samples[mid]) < position) low = mid + 1;
       else high = mid;
     }
-    const closest = low > 0 && position - x(samples[low - 1]) <= x(samples[low]) - position ? low - 1 : low;
+    const closest = intervalBounds ? (low > 0 && position < x(samples[low]) ? low - 1 : low)
+      : (low > 0 && position - x(samples[low - 1]) <= x(samples[low]) - position ? low - 1 : low);
     show(closest);
   }
   function readPointer(event: PointerEvent): void {
