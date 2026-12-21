@@ -11,13 +11,29 @@ import { TIME_OF_MAX_MIN_DEPTH } from "../src/ui/viewer/quantities";
 /** Replay the CPU's step limits on the GPU so both simulations take identical steps. */
 export async function runDemoTimeOfMaxComparison() {
   const acquired = await initGpu();
-  if (!acquired.ok) return { skipReason: `${acquired.reason}: ${String(acquired.detail)}`, count: 0, maxDelta: 0 };
+  if (!acquired.ok) return { skipReason: `${acquired.reason}: ${String(acquired.detail)}`, count: 0, tiedCells: 0, laterTiesUsed: 0, maxDelta: 0 };
   const cpuStableDt = ReferenceSolver.prototype.stableDt;
+  const cpuStep = ReferenceSolver.prototype.step;
   const gpuStableDt = GpuSolver.prototype.stableDt;
   const limits: number[] = [];
   let step = 0;
   try {
     const built = await buildDemo();
+    // Cell 89 had 212 tied steps on an exact plateau. Keep every maximizing
+    // time in Float64 so neither rounded depths nor gaps introduce false ties.
+    const maxima = built.state.h.slice();
+    const peakTimes = Array.from(maxima, () => [0]);
+    ReferenceSolver.prototype.step = function (dt) {
+      cpuStep.call(this, dt);
+      const { h } = this.state();
+      for (let i = 0; i < h.length; i++) {
+        if (h[i] > maxima[i]) {
+          maxima[i] = h[i];
+          peakTimes[i].length = 0;
+        }
+        if (h[i] === maxima[i]) peakTimes[i].push(this.time);
+      }
+    };
     ReferenceSolver.prototype.stableDt = function (maxDt) {
       const dt = cpuStableDt.call(this, maxDt);
       limits.push(dt);
@@ -30,17 +46,27 @@ export async function runDemoTimeOfMaxComparison() {
     };
     const gpu = await simulate(built, { backend: 'gpu', device: acquired.device, snapshotIntervalS: 60 });
     if (step !== limits.length) throw new Error('GPU did not replay every CPU step');
-    let count = 0, maxDelta = 0;
+    let count = 0, tiedCells = 0, laterTiesUsed = 0, maxDelta = 0;
     const threshold = Math.fround(TIME_OF_MAX_MIN_DEPTH);
     for (let i = 0; i < built.terrain.active.length; i++) {
       if (built.terrain.active[i] && cpu.envelope.maxH[i] >= threshold && gpu.envelope.maxH[i] >= threshold) {
         count++;
-        maxDelta = Math.max(maxDelta, Math.abs(cpu.envelope.tMaxH[i] - gpu.envelope.tMaxH[i]));
+        const gpuTime = gpu.envelope.tMaxH[i];
+        let cpuTime = cpu.envelope.tMaxH[i];
+        const times = peakTimes[i];
+        if (times.length > 1) {
+          tiedCells++;
+          cpuTime = times.reduce((nearest, time) =>
+            Math.abs(time - gpuTime) < Math.abs(nearest - gpuTime) ? time : nearest);
+          if (cpuTime !== times[0]) laterTiesUsed++;
+        }
+        maxDelta = Math.max(maxDelta, Math.abs(cpuTime - gpuTime));
       }
     }
-    return { count, maxDelta, skipReason: undefined };
+    return { count, tiedCells, laterTiesUsed, maxDelta, skipReason: undefined };
   } finally {
     ReferenceSolver.prototype.stableDt = cpuStableDt;
+    ReferenceSolver.prototype.step = cpuStep;
     GpuSolver.prototype.stableDt = gpuStableDt;
     acquired.device.destroy();
   }
@@ -98,6 +124,32 @@ type Scenario = {
   options?: SolverOptions;
 };
 const scenarios: Scenario[] = [
+  {
+    name: "segmented outflow",
+    initial: (s, _x, _y, i) => {
+      s.h[i] = 0.1;
+      s.hu[i] = 0.02;
+    },
+    options: {
+      boundaries: { right: { type: "outflow", start: 3, end: 9 } },
+    },
+  },
+  {
+    name: "normalDepth",
+    initial: (s, _x, _y, i) => { s.h[i] = 0.1; },
+    options: {
+      manning: Float64Array.from({ length: grid.nx * grid.ny }, (_, i) =>
+        i % grid.nx === 0 ? 0.035 : 0.07),
+      boundaries: { left: { type: "normalDepth", start: 2, end: 8, slope: 0.001 } },
+    },
+  },
+  {
+    name: "criticalDepth",
+    initial: (s, _x, _y, i) => { s.h[i] = 0.1; },
+    options: {
+      boundaries: { top: { type: "criticalDepth", start: 5, end: 11 } },
+    },
+  },
   {
     name: "smooth moving water over nonflat bed",
     initial: (s, x, y, i) => {
@@ -280,6 +332,7 @@ export async function runSolverComparison() {
           );
           results.push({
             name: `${scenario.name} (order ${order})`,
+            minGpuDepth: Math.min(...actual.h),
             errors,
             cpuDt,
             gpuDt,

@@ -16,6 +16,10 @@ import commonShader from "./common.wgsl?raw";
 import envelopeShader from "./envelope.wgsl?raw";
 import depthCopyShader from "./depth-copy.wgsl?raw";
 
+const boundaryCodes = {
+  wall: 0, outflow: 1, inflow: 2, normalDepth: 3, criticalDepth: 4,
+};
+
 /** Float32 first-order finite-volume implementation. Calls are serialized in submission order. */
 export class GpuSolver {
   private depthCopyPipeline: GPUComputePipeline | undefined;
@@ -217,10 +221,13 @@ export class GpuSolver {
       edges.forEach((edge, i) => {
         const b = this.options.boundaries[edge];
         const j = 8 + 4 * i;
-        f[j] = b.type === "wall" ? 0 : b.type === "outflow" ? 1 : 2;
+        f[j] = boundaryCodes[b.type];
+        if (b.type !== "wall") {
+          f[j + 1] = b.start ?? 0;
+          f[j + 2] = b.end ?? (i < 2 ? this.grid.ny : this.grid.nx);
+        }
+        if (b.type === "normalDepth") f[j + 3] = b.slope;
         if (b.type === "inflow") {
-          f[j + 1] = b.start;
-          f[j + 2] = b.end;
           f[j + 3] =
             valueAt(b.hydrograph, this.elapsed) /
             ((b.end - b.start) * (i < 2 ? this.grid.dy : this.grid.dx));

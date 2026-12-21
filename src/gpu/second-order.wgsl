@@ -50,11 +50,17 @@ fn face(index: u32, axis: u32, side: i32, limit: bool) -> vec3f {
   var other=local(otherFace.state,axis);
   if (outside) {
     otherFace=own; other=s;
-    if (boundary.x==2.0 && f32(position)>=boundary.y && f32(position)<boundary.z) {
+    let inSegment = f32(position) >= boundary.y && f32(position) < boundary.z;
+    if (boundary.x == 2.0 && inSegment) {
       let q=boundary.w; let h=max(max(s.x,p.dry),pow(q*q/p.gravity,1.0/3.0));
       return global(vec3f(-f32(side)*q,q*q/h+0.5*p.gravity*s.x*s.x,0.0),axis);
     }
-    if (boundary.x!=1.0) { other.y=-other.y; }
+    if (boundary.x >= 3.0 && inSegment) {
+      if (s.x <= p.dry) { return vec3f(0.0); }
+      other=controlled_ghost(s,side,boundary,aux[index].y);
+      // Same bed and surface datum. Only the depth changes.
+      otherFace.etaOffset+=other.x-s.x;
+    } else if (boundary.x != 1.0 || !inSegment) { other.y=-other.y; }
   }
   let ownBed=aux[index].x+own.state.w;
   var otherBed=aux[neighbor].x+otherFace.state.w;

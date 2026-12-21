@@ -2,7 +2,8 @@
 struct Params {
   nx: u32, ny: u32, dx: f32, dy: f32,
   dt: f32, gravity: f32, dry: f32, rain: f32,
-  // Per edge: type (0 wall, 1 outflow, 2 inflow), start, end, discharge per unit width.
+  // Per edge: type (0 wall, 1 outflow, 2 inflow, 3 normalDepth, 4 criticalDepth),
+  // start, exclusive end, discharge per unit width (2) or slope (3).
   west: vec4f, east: vec4f, south: vec4f, north: vec4f,
 };
 @group(0) @binding(0) var<storage, read> input: array<vec4f>;
@@ -83,4 +84,32 @@ fn global(s: vec3f, axis: u32) -> vec3f {
     return s;
   }
   return vec3f(s.x,s.z,s.y);
+}
+
+// Mirror boundaryGhost. Derivation sin verificar. The caller skips dry faces.
+fn controlled_ghost(s: vec3f, side: i32, boundary: vec4f, n: f32) -> vec3f {
+  let u = f32(side)*s.y/s.x;
+  let c = sqrt(p.gravity*s.x);
+  if (u < 0.0) { return vec3f(s.x,-s.y,s.z); }
+  if (u >= c) { return s; }
+
+  // Preserve the outgoing invariant. Start at the critical limit.
+  let r = u+2.0*c;
+  var v = r/3.0;
+  var h = v*v/p.gravity;
+  if (boundary.x == 3.0) {
+    let k = sqrt(boundary.w)/n;
+    if (k*pow(h,2.0/3.0) < v) {
+      var lo = h;
+      var hi = r*r/(4.0*p.gravity);
+      for (var i=0u; i<32u; i++) {
+        let mid = (lo+hi)*0.5;
+        if (k*pow(mid,2.0/3.0)+2.0*sqrt(p.gravity*mid) < r) { lo=mid; }
+        else { hi=mid; }
+      }
+      h = (lo+hi)*0.5;
+      v = k*pow(h,2.0/3.0);
+    }
+  }
+  return vec3f(h,f32(side)*h*v,h*(s.z/s.x));
 }

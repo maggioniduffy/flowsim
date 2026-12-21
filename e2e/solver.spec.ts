@@ -27,9 +27,18 @@ function skipIfWebGpuUnavailable(detail: string | undefined): void {
   test.skip(true, reason);
 }
 
+// Keep the Vite origin for module imports without starting the viewer's demo.
+// Its solver would share the replay hooks and its overlay would use the GPU.
+test.beforeEach(async ({ page }) => {
+  const path = "/e2e/solver.html";
+  await page.route(path, (route) =>
+    route.fulfill({ contentType: "text/html", body: "<!doctype html>" }),
+  );
+  await page.goto(path);
+});
+
 test("demo time of maximum depth agrees between CPU and GPU", async ({ page }) => {
   test.setTimeout(300_000);
-  await page.goto("/");
   const result = await page.evaluate(async () => {
     const path = "/e2e/solver-browser.ts";
     const helper = await import(/* @vite-ignore */ path);
@@ -43,7 +52,6 @@ test("demo time of maximum depth agrees between CPU and GPU", async ({ page }) =
 
 test("second-order GPU lake remains at rest", async ({ page }) => {
   test.setTimeout(120_000);
-  await page.goto("/");
   const result = await page.evaluate(async () => {
     const path = "/e2e/solver-browser.ts";
     const helper = await import(/* @vite-ignore */ path);
@@ -55,7 +63,6 @@ test("second-order GPU lake remains at rest", async ({ page }) => {
 });
 
 test("second-order GPU retains small surface changes at elevated beds", async ({ page }) => {
-  await page.goto("/");
   const result = await page.evaluate(async () => {
     const path = "/e2e/solver-browser.ts";
     const helper = await import(/* @vite-ignore */ path);
@@ -72,7 +79,6 @@ test("GPU agrees with the CPU solver and CFL reduction", async ({ page }) => {
     if (message.type() === "error" || message.type() === "warning")
       console.log(`Browser ${message.type()}: ${message.text()}`);
   });
-  await page.goto("/");
   const result = await page.evaluate(async () => {
     const path = "/e2e/solver-browser.ts";
     const helper = await import(/* @vite-ignore */ path);
@@ -80,6 +86,10 @@ test("GPU agrees with the CPU solver and CFL reduction", async ({ page }) => {
   });
   skipIfWebGpuUnavailable(result.skipReason);
   for (const scenario of result.scenarios) {
+    if (/^(normalDepth|criticalDepth) /.test(scenario.name)) {
+      expect(scenario.minGpuDepth).toBeGreaterThanOrEqual(0);
+      expect(scenario.minGpuDepth).toBeLessThan(0.1 - FIELD_MAX_ABSOLUTE_ERROR);
+    }
     console.log(
       `${scenario.name}: ${JSON.stringify(scenario.errors)}, CFL CPU=${scenario.cpuDt}, GPU=${scenario.gpuDt}`,
     );
@@ -114,7 +124,6 @@ test("GPU agrees with the CPU solver and CFL reduction", async ({ page }) => {
 
 test("GPU is independent of a synthetic elevation datum", async ({ page }) => {
   test.setTimeout(120_000);
-  await page.goto("/");
   const result = await page.evaluate(async () => {
     const path = "/e2e/solver-browser.ts";
     const helper = await import(/* @vite-ignore */ path);
@@ -135,7 +144,6 @@ test("GPU is independent of a synthetic elevation datum", async ({ page }) => {
 });
 
 test("GPU agrees with CPU for variable Manning fields", async ({ page }) => {
-  await page.goto("/");
   const result = await page.evaluate(async () => {
     const path = "/e2e/solver-browser.ts";
     const helper = await import(/* @vite-ignore */ path);
@@ -150,7 +158,6 @@ test("GPU agrees with CPU for variable Manning fields", async ({ page }) => {
 });
 
 test("GPU envelope agrees with the CPU solver", async ({ page }) => {
-  await page.goto("/");
   const result = await page.evaluate(async () => {
     const path = "/e2e/solver-browser.ts";
     const helper = await import(/* @vite-ignore */ path);
@@ -166,7 +173,6 @@ test("GPU envelope agrees with the CPU solver", async ({ page }) => {
 
 test("GPU depth frame matches the CPU copy from the same run", async ({ page }) => {
   test.setTimeout(300_000);
-  await page.goto("/");
   const result = await page.evaluate(async () => {
     const path = "/e2e/solver-browser.ts";
     const helper = await import(/* @vite-ignore */ path);
