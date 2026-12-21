@@ -3,13 +3,13 @@ type Colour = number[];
 export const vectorStyle = { pathWidth: 2, outletRadius: 5, pointRadius: 10, markerWidth: 2, labelSize: 12, sectionRadius: 5 };
 export interface VectorOverlayData {
   catchment: Point[][]; outlet: Point; points: Point[]; section: Point[];
-  colours: { text: Colour; water: Colour; casing: Colour };
+  colours: { text: Colour; water: Colour; casing: Colour; pointLabel?: Colour };
 }
 const colour = (rgb: Colour, alpha = 1) => `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${alpha})`;
 export function drawVectorOverlay(ctx: CanvasRenderingContext2D, width: number, height: number,
   project: (point: Point) => number[], data: VectorOverlayData): void {
   ctx.clearRect(0, 0, width, height);
-  const { text, water, casing } = data.colours;
+  const { text, water, casing, pointLabel = text } = data.colours;
   const path = (points: Point[], color: string) => {
     if (!points.length) return;
     ctx.beginPath();
@@ -25,7 +25,7 @@ export function drawVectorOverlay(ctx: CanvasRenderingContext2D, width: number, 
   marker(data.outlet, vectorStyle.outletRadius, water, casing);
   data.points.forEach((point, i) => {
     marker(point, vectorStyle.pointRadius, casing, text);
-    const [x, y] = project(point); ctx.fillStyle = colour(text); ctx.font = `${vectorStyle.labelSize}px Outfit, sans-serif`;
+    const [x, y] = project(point); ctx.fillStyle = colour(pointLabel); ctx.font = `${vectorStyle.labelSize}px Outfit, sans-serif`;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(i + 1), x, y);
   });
   data.section.forEach(point => marker(point, vectorStyle.sectionRadius, text));

@@ -56,6 +56,14 @@ test("enters and runs a rectangular channel case and downloads its station data"
   await expect(table.locator(".channel-flag").filter({ hasText: "Boundary condition" })).toHaveCount(1);
 
   const chart = page.locator(".channel-chart");
+  const plot = chart.getByRole("img");
+  const readout = chart.locator(".chart-readout");
+  await plot.focus();
+  await page.keyboard.press("End");
+  await expect(readout).toContainText("Chainage (m): 100");
+  await expect(readout.locator("span")).toHaveCount(5);
+  await page.keyboard.press("Escape");
+  await expect(readout).toBeHidden();
   await expect(chart.locator(".channel-axis-title").first()).toHaveCSS("font-size", "13px");
   await expect(chart.locator(".channel-tick").first()).toHaveCSS("font-size", "12px");
   const water = chart.locator("polyline.water");

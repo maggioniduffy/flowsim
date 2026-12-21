@@ -39,6 +39,7 @@ class TestNode {
   attributes: Record<string, string> = {};
   textContent = "";
   href = "";
+  style = { setProperty() {} };
 
   constructor(readonly tag: string) {}
   append(...children: (TestNode | string)[]) { this.children.push(...children); }
