@@ -259,6 +259,7 @@ Programmatic use: `simulate(built, { backend, snapshotIntervalS })` in
 `pointSeries` / `crossSection` in `src/results/sample.ts` sample them.
 
 To load GLO-30 in the browser, deploy the [DEM proxy](worker/dem-proxy/README.md), set `VITE_DEM_PROXY_URL` to its base URL when starting or building the viewer, and select `scenarios/neuquen-glo30-browser.json` in the viewer. The proxy deployment is manual.
+On Vercel no separate proxy is needed; see [Deploy](#deploy-proposal).
 
 ## Steady 1D channel profiles
 
@@ -290,6 +291,10 @@ name. The name in the configuration is a proposal; deployment is not automatic.
 On Vercel, the Vite preset builds with `npm run build` and serves `dist/`.
 `vercel.json` rewrites every path that is not a static file to `index.html`,
 so `/viewer`, `/verification`, `/channel` and `/hydrology` load directly and on reload.
+An earlier rule forwards `/dem/<tile>/<tile>.tif` to the public Copernicus GLO-30
+bucket, for GLO-30 tile names only. The Vercel build uses `/dem` as
+`VITE_DEM_PROXY_URL` unless the project sets another address, so elevation works
+in `/viewer` and `/hydrology`. This traffic counts towards the Vercel plan.
 
 ## Licence
 
