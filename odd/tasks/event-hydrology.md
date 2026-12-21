@@ -88,8 +88,9 @@ Scope, decisions and frozen exit criteria: `plan/07-event-hydrology.md` (read "D
 | T4 | S5 | 4 | delegated: Codex Sol, parallel with T5, disjoint files | completa (GREEN 17/17 focused; formulas within 1e-9 relative) | see git log |
 | T5 | S6 | 5 | delegated: Codex Sol, parallel with T4, disjoint files | completa (GREEN; area within 3.4e-6 of the geodesic reference; course file check not possible, L17) | see git log |
 | T6 | S7 | 6 | delegated: Codex Sol | completa (RED 11 missing exports → GREEN; full suite 742/742) | see git log |
-| T7 | S8 | 7 | delegated: Codex Sol | pendiente | |
-| T8 | S9 | 7 | delegated: Codex Sol | pendiente | |
+| T7a | S8: page, schematic, element and rain forms (typed hyetograph), run, results, scenarios, files | 7 | delegated: Codex Sol | en curso | |
+| T7b | S8: design storm from IDF, time of concentration, rational check, morphometry import | 8 | delegated: Codex Sol | pendiente | |
+| T8 | S9 | 8 | delegated: Codex Sol | pendiente | |
 
 ## Log
 
@@ -117,3 +118,4 @@ Scope, decisions and frozen exit criteria: `plan/07-event-hydrology.md` (read "D
 - L22 PR 5 slice committed on its branch (2e2cfad, 9582646). S7 detailed; T6 started.
 - L23 T6 reviewed by Opus: S7 covered. Limits: 20,160 steps and 600,000 step × element units. The channel CSV now shares its helpers with src/core/csv.ts; the worker compared 6,175 bytes of output with the previous code and found no difference, and the existing channel tests pass unedited. Measured by Opus at the limits with rain in every step and long basins: up to about 6 s per run, balance error below 1e-14. For T7: run in a web worker with a cancel button, as in /channel. Seam check: typecheck, eslint, npm test 742/742. Risk: item 3 (shared CSV helpers), covered by that comparison.
 - L24 (2026-12-20) User on the proposed `/hydrology` layout: "dale, me sirve así, arrancá con /hydrology cuando termines con UI". S8 and S9 detailed from that proposal and the phase plan. T7 starts after the UI review fixes, on top of them.
+- L25 The nine UI fixes are reviewed and committed on `maggioniduffy/ui-review-fixes` (0558afb) and merged into the page branch, so `/hydrology` uses the shared readout and focus style. Delivery order: that PR first, then this stack. T7 is split by Opus into T7a and T7b (PR 7 and PR 8) because `/channel` alone took about 1,150 lines; the scope is unchanged. Local heavy commands are pinned with taskset, since the CPU quota is not enforced in the user scope.
