@@ -51,7 +51,15 @@ Scope, decisions and frozen exit criteria: `plan/07-event-hydrology.md` (read "D
   - Morphometry: area and perimeter of a polygon (holes subtracted from area) and length of a line, on a transverse Mercator projection centred on the geometry without the UTM scale factor, so the 0.1 % criterion holds anywhere in the zone.
   - With a `Dem` (existing terrain module): minimum, maximum and mean elevation and mean basin slope over the cells inside the polygon, mean elevation above the outlet, and for the main channel the end elevations, drop and mean slope. Results carry the DEM source and period. Missing data inside the polygon is reported, not filled. Values given in Tc units feed S5 directly.
   - No network access in these modules: the caller supplies the DEM.
-- S7 (T6) Case run, scenarios, JSON save/load, CSV export.
+- S7 (T6) `src/hydro/run.ts` and `src/hydro/csv.ts`. "Case run, scenarios, JSON save/load, CSV export." Limits and column layout are orchestrator choices.
+  - `runHydroCase(case, scenarioId?)` runs the base case or one scenario of a parsed case: rain → losses → transform → base flow → network, only through the functions of S2–S4. A pure function resolves a scenario: an override replaces its whole block, everything else stays as in the base case, and the input is never mutated. An unknown scenario id is an error with a stable code.
+  - Result: scenario identity, sample times in minutes from the start, and per element the outflow (and the inflow where the network gives it). Subbasins also carry rain, losses and excess per interval (mm), direct runoff and base flow.
+  - Summary per element: peak flow (m³/s), time to peak (minutes from the start; the first sample that reaches the peak; null when there is no flow), outflow volume (m³) and contributing area (km²). Subbasins add rain, losses and excess depths (mm), direct runoff volume and base flow volume (m³). Volumes use the shared trapezoidal convention.
+  - Balance per run: total excess and base flow volume against outlet volume plus what remains in transforms and reaches, with the relative error. It is reported, not hidden, when it exceeds 0.5 %.
+  - Warnings of transforms and routing are collected with their element id and stable code. An event whose flow has not receded at the end also gives a warning: the remaining volume is above 1 % of the total (display threshold chosen by the orchestrator).
+  - Work limit: a run rejects a case beyond a documented limit of time steps and of total work (steps × elements, counting Muskingum subreaches), with a stable code, before allocating anything. Such a case still loads and can be edited. At least 7 days at 1 minute (10,080 steps) with 50 elements must run.
+  - JSON: save then load then run gives identical results, for the base case and every scenario. Reuse `parseHydroCase` and `serializeHydroCase`.
+  - CSV: one file of hydrographs for one run (time in minutes, date-time with the offset of the case start, one flow column per element) and one summary file for several runs (one row per scenario and element). Both start with comment lines for case name, provenance, scenario, rain source and period, and a notice that the data come from the user and are unverified for real sites. Spanish and English headers with units, as in `src/channel/csv.ts`, and the same escaping and number format through shared helpers. User text cannot become a spreadsheet formula.
 - S8 (T7) `/hydrology` UI, i18n es/en, Arena design, one Playwright spec.
   Design notes from the UI review of 2026-12-20 (orchestrator proposals, to confirm with the user before T7 starts):
   - Same shell as `/channel`: form on the left, results on the right. The schematic drawn from the tree is the selector: choosing an element opens its form and its hydrograph. Each element is a real button, and the tree is also available as a list.
@@ -65,7 +73,7 @@ Scope, decisions and frozen exit criteria: `plan/07-event-hydrology.md` (read "D
   - Spanish uses voseo, as `/channel` does. Focus must reach 3:1 contrast in both themes.
 - S9 (T8) README section and user guide with a worked example on user-entered data.
 
-S7–S9 follow `plan/07-event-hydrology.md` and are detailed here before each task starts.
+S8 and S9 follow `plan/07-event-hydrology.md` and are detailed here before each task starts.
 
 ## Tasks
 
@@ -77,7 +85,7 @@ S7–S9 follow `plan/07-event-hydrology.md` and are detailed here before each ta
 | T3 | S4 | 3 | delegated: Codex Sol, parallel with T1+T2, disjoint files; review Codex Terra | completa (published example within 0.005 m³/s; end-to-end balance ≤ 0.5 %, fails at 7.02 % with lag storage zeroed) | see git log |
 | T4 | S5 | 4 | delegated: Codex Sol, parallel with T5, disjoint files | completa (GREEN 17/17 focused; formulas within 1e-9 relative) | see git log |
 | T5 | S6 | 5 | delegated: Codex Sol, parallel with T4, disjoint files | completa (GREEN; area within 3.4e-6 of the geodesic reference; course file check not possible, L17) | see git log |
-| T6 | S7 | 6 | delegated: Codex Sol | pendiente | |
+| T6 | S7 | 6 | delegated: Codex Sol | en curso | |
 | T7 | S8 | 7 | delegated: Codex Sol | pendiente | |
 | T8 | S9 | 7 | delegated: Codex Sol | pendiente | |
 
@@ -104,3 +112,4 @@ S7–S9 follow `plan/07-event-hydrology.md` and are detailed here before each ta
 - L19 The independent review of T4+T5 (Codex Terra, ctx_96ba70a80615) ended incomplete: 39/39 tests, no defect found, but most of the requested references and hostile files were not run and several sources did not open. Opus, who did not write the code, completed the missing checks with a scratch script. Against a geodesic reference over 75 cases (5 latitudes, 5 longitudes including zone edges and the antimeridian, 3 sizes; multipolygons with holes): area within 3.4e-6, perimeter and length within 1e-6 relative. Planar DEM slope within 2.5e-8 relative; elevations match a brute-force cell count. 34 hostile files each ended in a stable error code in under 0.3 s, with 266 MB of process memory in total. One defect: KML files with the older earth.google.com namespaces are rejected; fix requested (ctx_ac3d131ad836).
 - L20 Sources seen in this second reading: Témez (BOE-A-2016-2405, 2.2.2.5) and Giandotti (civil protection manual, p. 39) opened. NEH-630 (2025 edition: lag 1900, 0.6 and Kirpich 0.007; an older draft prints 0.0078) and California 11.9 (Cafferata et al.) only as search excerpts. HDS-2 did not open, so Kirpich 0.0078 and rational eq. 6.10 were read in HDS-2 only by the T4 worker; the rational factor 3.6 follows from the units.
 - L21 KML fix verified by Opus (three RED → 24/24 in the geometry file; the namespaces were read in the WorldWind constants, not in the original Google schema). Seam check for PR 4 and PR 5: typecheck, eslint, npm test 731/731 with two processes under CPU and memory limits.
+- L22 PR 5 slice committed on its branch (2e2cfad, 9582646). S7 detailed; T6 started.
