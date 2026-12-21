@@ -5,3 +5,5 @@ export * from "./routing";
 export * from "./network";
 export * from "./concentration";
 export * from "./design-storm";
+export * from "./geometry";
+export * from "./morphometry";
