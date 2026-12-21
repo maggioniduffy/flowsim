@@ -79,6 +79,17 @@ export async function buildScenario(
       height: raster.height, classes: raster.elevation, crs: raster.crs,
       geotransform: raster.geotransform }, m.table);
   }
+  if (manning.field[outlet.index] === 0) {
+    if (t.outletCondition?.kind === "normalDepth") {
+      throw Object.assign(new RangeError(
+        `${outlet.edge} normalDepth requires positive Manning n`),
+        { code: "OUTLET_ZERO_MANNING" });
+    }
+    if (!t.outletCondition) {
+      outlet.condition = "criticalDepth";
+      outlet.conditionFallback = "zero-manning";
+    }
+  }
   for (const index of outlet.path)
     manning.field[index] = manning.field[outlet.index];
   const grid = terrain.grid;

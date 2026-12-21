@@ -122,6 +122,12 @@ same edge raises `OUTLET_EDGE_CONFLICT`, even for a disjoint segment.
 - `zeroGradient` restores a level drain and the legacy `outflow` condition
   at the opening. It records slope 0 from the scenario.
 
+If Manning n is zero at the outlet and `terrain.outletCondition` is omitted,
+both v0 and v1 use critical depth and record
+`outlet.conditionFallback = "zero-manning"` in the result. The drain keeps
+its terrain-derived slope or minimum. Explicitly requesting `normalDepth`
+at zero roughness raises a RangeError with code `OUTLET_ZERO_MANNING`.
+
 For the DEM estimate, walk up to `DEM_SLOPE_CELLS = 5` steps upstream,
 choosing the lowest unvisited active four-neighbour at or above the current
 bed, with the same direction tie order. Divide total rise by path length.

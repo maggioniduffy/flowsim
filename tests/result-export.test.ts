@@ -19,8 +19,8 @@ const meta = {
 let built: BuiltScenario;
 let run: RunResult;
 
-function loadRaster() {
-  return writeArrayBuffer(new Float32Array(400).fill(10), {
+function loadRaster(elevation = new Float32Array(400).fill(10)) {
+  return writeArrayBuffer(elevation, {
     width: 20, height: 20, GeographicTypeGeoKey: 4326,
     ModelPixelScale: [0.01, 0.01, 0],
     ModelTiepoint: [0, 0, 0, -68.2, -38.9, 0], GTRasterTypeGeoKey: 1,
@@ -204,4 +204,40 @@ it.each([
 ])("rejects missing or invalid metadata in %s", (field, patch) => {
   const invalid = { ...meta, ...patch } as Parameters<typeof exportResult>[2];
   expect(() => exportResult(built, run, invalid)).toThrow(field);
+});
+
+function frictionless(version: number, explicit = false) {
+  const example = JSON.parse(readFileSync("schemas/examples/scenario-v1-minimal.json", "utf8"));
+  example.version = version;
+  example.manning.n = 0;
+  if (explicit) example.terrain.outletCondition = { kind: "normalDepth" };
+  const heights = Float32Array.from({ length: 400 }, (_, k) => 10 + k % 20 + Math.floor(k / 20));
+  return buildScenario(example, async () => loadRaster(heights));
+}
+
+it.each([0, 1])("runs a frictionless v%i scenario with a default critical outlet", async version => {
+  const scenario = await frictionless(version);
+  const { outlet } = scenario;
+  expect(outlet).toMatchObject({
+    condition: "criticalDepth", conditionFallback: "zero-manning", slopeSource: "dem",
+  });
+  expect(outlet.slope).toBeGreaterThan(0);
+  expect(scenario.options.boundaries?.[outlet.edge]?.type).toBe("criticalDepth");
+  const result = await simulate(scenario, { backend: "cpu", until: 10, snapshotIntervalS: 5 });
+  expect(result.steps).toBeGreaterThan(0);
+  expect(result.envelope.maxH[outlet.index]).toBeGreaterThan(0);
+  const { json } = exportResult(scenario, result, meta);
+  expect(json.outlet).toMatchObject({
+    condition: "criticalDepth", conditionFallback: "zero-manning", slope: outlet.slope, slopeSource: "dem",
+  });
+  const schema = readJson("../schemas/result.v1.schema.json") as object;
+  const validate = new Ajv2020({ validateFormats: false }).compile(schema);
+  expect(validate(json), JSON.stringify(validate.errors)).toBe(true);
+});
+
+it("rejects explicit normal depth at zero Manning n with a stable code", async () => {
+  await expect(frictionless(1, true)).rejects.toMatchObject({
+    name: "RangeError", code: "OUTLET_ZERO_MANNING",
+    message: "top normalDepth requires positive Manning n",
+  });
 });
