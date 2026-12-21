@@ -64,6 +64,8 @@ function sample(dem: Dem, lon: number, lat: number): number {
   }
   return result;
 }
+export { sample as sampleDemBilinear };
+
 function contains(rings: Point[][], x: number, y: number): boolean {
   let inside = false;
   for (const ring of rings)
