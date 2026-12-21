@@ -80,6 +80,10 @@ test("GPU agrees with the CPU solver and CFL reduction", async ({ page }) => {
   });
   skipIfWebGpuUnavailable(result.skipReason);
   for (const scenario of result.scenarios) {
+    if (/^(normalDepth|criticalDepth) /.test(scenario.name)) {
+      expect(scenario.minGpuDepth).toBeGreaterThanOrEqual(0);
+      expect(scenario.minGpuDepth).toBeLessThan(0.1 - FIELD_MAX_ABSOLUTE_ERROR);
+    }
     console.log(
       `${scenario.name}: ${JSON.stringify(scenario.errors)}, CFL CPU=${scenario.cpuDt}, GPU=${scenario.gpuDt}`,
     );

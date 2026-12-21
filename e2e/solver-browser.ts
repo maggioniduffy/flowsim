@@ -99,6 +99,32 @@ type Scenario = {
 };
 const scenarios: Scenario[] = [
   {
+    name: "segmented outflow",
+    initial: (s, _x, _y, i) => {
+      s.h[i] = 0.1;
+      s.hu[i] = 0.02;
+    },
+    options: {
+      boundaries: { right: { type: "outflow", start: 3, end: 9 } },
+    },
+  },
+  {
+    name: "normalDepth",
+    initial: (s, _x, _y, i) => { s.h[i] = 0.1; },
+    options: {
+      manning: Float64Array.from({ length: grid.nx * grid.ny }, (_, i) =>
+        i % grid.nx === 0 ? 0.035 : 0.07),
+      boundaries: { left: { type: "normalDepth", start: 2, end: 8, slope: 0.001 } },
+    },
+  },
+  {
+    name: "criticalDepth",
+    initial: (s, _x, _y, i) => { s.h[i] = 0.1; },
+    options: {
+      boundaries: { top: { type: "criticalDepth", start: 5, end: 11 } },
+    },
+  },
+  {
     name: "smooth moving water over nonflat bed",
     initial: (s, x, y, i) => {
       s.z[i] = 0.08 * Math.sin(x * 0.19) * Math.cos(y * 0.23);
@@ -280,6 +306,7 @@ export async function runSolverComparison() {
           );
           results.push({
             name: `${scenario.name} (order ${order})`,
+            minGpuDepth: Math.min(...actual.h),
             errors,
             cpuDt,
             gpuDt,

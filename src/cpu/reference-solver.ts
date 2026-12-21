@@ -1,3 +1,4 @@
+import { boundaryGhost } from "./open-boundary";
 import type { Solver } from "../core/solver";
 import type { Grid, State } from "../core/grid";
 import {
@@ -128,13 +129,10 @@ export class ReferenceSolver implements Solver {
         return;
       }
       const interior = edge ? cell(inside, axis) : null;
-      const ghost = interior
-        ? {
-            ...interior,
-            normal:
-              boundary?.type === "wall" ? -interior.normal : interior.normal,
-          }
+      const ghost = interior && boundary
+        ? boundaryGhost(interior, boundary, li < 0 ? -1 : 1, this.options, inside)
         : null;
+      if (edge && !ghost) return; // Dry controlled face.
       const left = li < 0 ? ghost! : cell(li, axis);
       const right = ri < 0 ? ghost! : cell(ri, axis);
       const { flux, leftCorrection, rightCorrection } = hydrostaticFlux(

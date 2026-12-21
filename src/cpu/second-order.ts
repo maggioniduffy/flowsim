@@ -1,3 +1,4 @@
+import { boundaryGhost } from "./open-boundary";
 import type { Grid, State } from "../core/grid";
 import {
   boundaryAt, manningAt, valueAt, type NormalizedOptions,
@@ -138,13 +139,10 @@ export function secondOrderStep(
         return;
       }
       const interior = edge ? cell(inside, axis, li < 0 ? -1 : 1) : null;
-      const ghost = interior
-        ? {
-            ...interior,
-            normal:
-              boundary?.type === "wall" ? -interior.normal : interior.normal,
-          }
+      const ghost = interior && boundary
+        ? boundaryGhost(interior, boundary, li < 0 ? -1 : 1, options, inside)
         : null;
+      if (edge && !ghost) return; // Dry controlled face.
       const left = li < 0 ? ghost! : cell(li, axis, 1);
       const right = ri < 0 ? ghost! : cell(ri, axis, -1);
       const { flux, leftCorrection, rightCorrection } = hydrostaticFlux(

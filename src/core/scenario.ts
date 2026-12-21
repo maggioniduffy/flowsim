@@ -9,12 +9,17 @@ export type Edge = "left" | "right" | "bottom" | "top";
 /** Inflow Q is positive inward and uniform over [start, end). The face mass
  * flux is exactly Q / segment width; transverse momentum flux is zero. Normal
  * momentum flux is q²/h_in + g*h_interior²/2, with h_in = max(h_interior,
- * cbrt(q²/g), dryThreshold) for nonzero Q. The rest of the edge is wall.
+ * cbrt(q²/g), dryThreshold) for nonzero Q. On [start, end), normalDepth
+ * imposes a positive energy slope using local Manning n, and criticalDepth
+ * imposes critical flow. Zero-gradient outflow spans the entire edge unless
+ * both start and end are given. The rest of each segmented edge is wall.
  */
 export type Boundary =
   | { type: "wall" }
-  | { type: "outflow" }
-  | { type: "inflow"; start: number; end: number; hydrograph: TimePoint[] };
+  | { type: "outflow"; start?: number; end?: number }
+  | { type: "inflow"; start: number; end: number; hydrograph: TimePoint[] }
+  | { type: "normalDepth"; start: number; end: number; slope: number }
+  | { type: "criticalDepth"; start: number; end: number };
 export interface Rain {
   series: TimePoint[];
   factors?: Float64Array;
@@ -129,17 +134,38 @@ export function normalizeOptions(
   const boundaries = {} as Record<Edge, Boundary>;
   for (const edge of edges) {
     const boundary = options.boundaries?.[edge] ?? { type: "wall" };
-    if (boundary.type === "inflow") {
+    if (
+      boundary.type === "inflow" ||
+      boundary.type === "normalDepth" ||
+      boundary.type === "criticalDepth" ||
+      (boundary.type === "outflow" &&
+        (boundary.start !== undefined || boundary.end !== undefined))
+    ) {
       const length = edge === "left" || edge === "right" ? grid.ny : grid.nx;
       if (
+        boundary.start === undefined ||
+        boundary.end === undefined ||
         !Number.isInteger(boundary.start) ||
         !Number.isInteger(boundary.end) ||
         boundary.start < 0 ||
         boundary.end > length ||
         boundary.start >= boundary.end
       )
-        throw new RangeError(`Invalid ${edge} inflow segment`);
-      validateSeries(boundary.hydrograph, `${edge} hydrograph`);
+        throw new RangeError(`Invalid ${edge} ${boundary.type} segment`);
+      if (boundary.type === "inflow")
+        validateSeries(boundary.hydrograph, `${edge} hydrograph`);
+      if (boundary.type === "normalDepth") {
+        if (!Number.isFinite(boundary.slope) || boundary.slope <= 0)
+          throw new RangeError(`Invalid ${edge} normalDepth slope`);
+        for (let i = boundary.start; i < boundary.end; i++) {
+          const index =
+            edge === "left" ? i * grid.nx :
+            edge === "right" ? (i + 1) * grid.nx - 1 :
+            edge === "bottom" ? i : size - grid.nx + i;
+          if (manningAt({ manningField, manning }, index) <= 0)
+            throw new RangeError(`${edge} normalDepth requires positive Manning n`);
+        }
+      }
     } else if (boundary.type !== "wall" && boundary.type !== "outflow")
       throw new RangeError(`Invalid ${edge} boundary`);
     boundaries[edge] =
@@ -171,7 +197,10 @@ export function normalizeOptions(
 }
 
 /** Return the Manning coefficient for a grid cell. */
-export function manningAt(options: NormalizedOptions, index: number): number {
+export function manningAt(
+  options: Pick<NormalizedOptions, "manningField" | "manning">,
+  index: number,
+): number {
   return options.manningField?.[index] ?? options.manning;
 }
 
@@ -207,14 +236,15 @@ export function clipToForcing(
   }
   return clipped;
 }
-/** Inflow segment indices are [start, end); the remainder of that edge is wall. */
+/** Boundary segment indices are [start, end); the remainder of that edge is wall. */
 export function boundaryAt(
   options: NormalizedOptions,
   edge: Edge,
   index: number,
 ): Boundary {
   const boundary = options.boundaries[edge];
-  return boundary.type === "inflow" &&
+  return boundary.type !== "wall" &&
+    boundary.start !== undefined && boundary.end !== undefined &&
     (index < boundary.start || index >= boundary.end)
     ? { type: "wall" }
     : boundary;
@@ -231,6 +261,13 @@ export function adaptiveDt(
   if (!(maxDt > 0)) throw new RangeError("maxDt must be positive");
   const { gravity, cfl } = options;
   const length = Math.min(grid.dx, grid.dy);
+  // CPU and GPU share this conservative ghost bound (derivation sin verificar).
+  // V <= sqrt(gH), so V + sqrt(gH) <= 2R/3 <= 4(u + c)/3.
+  // Reflection and extrapolation already satisfy the interior speed bound.
+  if (edges.some((edge) => {
+    const type = options.boundaries[edge].type;
+    return type === "normalDepth" || type === "criticalDepth";
+  })) maxSpeed *= 4 / 3;
   for (const edge of edges) {
     const boundary = options.boundaries[edge];
     if (boundary.type !== "inflow") continue;
