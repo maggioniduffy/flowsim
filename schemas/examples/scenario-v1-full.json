@@ -25,7 +25,9 @@
     },
     "catchmentSource": "caso sintético",
     "catchmentPeriod": "caso sintético",
-    "cellSize": 300
+    "cellSize": 300,
+    "outlet": {"lon": -68.1, "lat": -39.011, "snap": {"maxDistance": 500}},
+    "outletCondition": {"kind": "normalDepth", "slope": 0.001}
   },
   "manning": {
     "kind": "constant",

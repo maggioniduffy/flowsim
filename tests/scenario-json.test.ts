@@ -99,7 +99,7 @@ it("builds a synthetic raster scenario and preserves closed mass", async () => {
   const built = await buildScenario(input(), async () => raster);
   expect(built.state.z).toEqual(built.terrain.z);
   expect(built.options.boundaries).toEqual({
-    [built.outlet.edge]: { type: "outflow" },
+    [built.outlet.edge]: { type: "criticalDepth", start: 2, end: 3 },
   });
   expect(built.options.manning).toBe(built.manning.field);
   expect(built.options.rain?.factors).toBe(built.terrain.rainFactors);

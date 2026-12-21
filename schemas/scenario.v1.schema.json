@@ -85,7 +85,35 @@
           "type": "object",
           "additionalProperties": false,
           "required": ["lon", "lat"],
-          "properties": {"lon": {"type": "number"}, "lat": {"type": "number"}}
+          "properties": {
+            "lon": {"type": "number"},
+            "lat": {"type": "number"},
+            "snap": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["maxDistance"],
+              "properties": {"maxDistance": {"type": "number", "exclusiveMinimum": 0}}
+            }
+          }
+        },
+        "outletCondition": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind"],
+              "properties": {
+                "kind": {"const": "normalDepth"},
+                "slope": {"type": "number", "exclusiveMinimum": 0}
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind"],
+              "properties": {"kind": {"enum": ["criticalDepth", "zeroGradient"]}}
+            }
+          ]
         }
       }
     },

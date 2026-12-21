@@ -259,23 +259,54 @@ it("builds a previously validated v0 scenario without treating it as v1 JSON", a
   expect(() => parseScenario({ ...wire, sourceVersion: 1 })).toThrow("manning.period");
 });
 
-it("merges explicit boundary entries and retains outlet outflow by default", async () => {
+it("merges explicit boundary entries and retains the default one-cell outlet", async () => {
   const load = loadRaster();
   const base = await buildScenario(input, load);
   const edge = base.outlet.edge === "left" ? "right" : "left";
   const built = await buildScenario({ ...input, boundaries: { [edge]: inflow } }, load);
   expect(built.options.boundaries).toEqual({
-    [base.outlet.edge]: { type: "outflow" },
+    [base.outlet.edge]: { type: "criticalDepth", start: 2, end: 3 },
     [edge]: { type: "inflow", start: inflow.start, end: inflow.end,
       hydrograph: inflow.hydrograph },
   });
   expect(built.provenance.filter((entry) => entry.input === "boundary")).toEqual([
     { input: "boundary", label: edge, source: synthetic, period: synthetic, verified: false },
   ]);
-  const overridden = await buildScenario({
-    ...input, boundaries: { [base.outlet.edge]: { type: "wall" } },
-  }, load);
-  expect(overridden.options.boundaries).toEqual({ [base.outlet.edge]: { type: "wall" } });
+});
+
+it("rejects explicit boundaries on the outlet edge", async () => {
+  const load = loadRaster();
+  const { outlet } = await buildScenario(input, load);
+  await expect(buildScenario({
+    ...input, boundaries: { [outlet.edge]: { type: "wall" } },
+  }, load)).rejects.toMatchObject({ code: "OUTLET_EDGE_CONFLICT" });
+});
+
+it.each(["zeroGradient", "criticalDepth", "normalDepth"])(
+  "builds a segmented automatic %s outlet", async kind => {
+    const outletCondition = kind === "normalDepth" ? { kind, slope: 0.002 } : { kind };
+    const built = await buildScenario({ ...input, terrain: { ...input.terrain, outletCondition } }, loadRaster());
+    expect(built.options.boundaries?.[built.outlet.edge]).toEqual({
+      type: kind === "zeroGradient" ? "outflow" : kind, start: 2, end: 3,
+      ...(kind === "normalDepth" ? { slope: 0.002 } : {}),
+    });
+  },
+);
+
+it("keeps new outlet settings strict and v1-only", () => {
+  const snap = (maxDistance: number) => ({ outlet: { lon: 0, lat: 0, snap: { maxDistance } } });
+  for (const settings of [snap(0), snap(-1), { outletCondition: { kind: "bad" } },
+    { outletCondition: { kind: "normalDepth", slope: 0 } },
+    { outletCondition: { kind: "criticalDepth", slope: 1 } }]) {
+    const data = { ...input, terrain: { ...input.terrain, ...settings } };
+    expect(schemas[1](data)).toBe(false);
+    expect(() => parseScenario(data)).toThrow(RangeError);
+  }
+  for (const settings of [snap(1), { outletCondition: { kind: "normalDepth" } }]) {
+    const data = { ...input, version: 0, terrain: { ...input.terrain, ...settings } };
+    expect(schemas[0](data)).toBe(false);
+    expect(() => parseScenario(data)).toThrow(RangeError);
+  }
 });
 
 it("checks an inflow segment against the assembled grid", async () => {

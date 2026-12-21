@@ -60,7 +60,12 @@ export async function buildScenario(
   }
   const terrain = demToGrid(dem, t.catchment, { cellSize: t.cellSize,
     zone: t.zone, wallHeight: t.wallHeight, maxCells: options.maxGridCells });
-  const outlet = openOutlet(terrain, t.outlet);
+  const outlet = openOutlet(terrain, t.outlet, t.outletCondition);
+  if (scenario.boundaries?.[outlet.edge]) {
+    throw Object.assign(new RangeError(
+      `boundaries.${outlet.edge} conflicts with the catchment outlet on that edge`),
+      { code: "OUTLET_EDGE_CONFLICT" });
+  }
   let manning: ManningMap;
   if (scenario.manning.kind === "constant") {
     manning = constantManning(terrain, scenario.manning);
@@ -79,8 +84,14 @@ export async function buildScenario(
   const grid = terrain.grid;
   const state = createState(grid);
   state.z.set(terrain.z);
+  const terminal = outlet.path.at(-1) ?? outlet.index;
+  const start = outlet.edge === "left" || outlet.edge === "right"
+    ? Math.floor(terminal / grid.nx) : terminal % grid.nx;
+  const segment = { start, end: start + 1 };
   const boundaries: NonNullable<SolverOptions["boundaries"]> = {
-    [outlet.edge]: { type: "outflow" },
+    [outlet.edge]: outlet.condition === "normalDepth"
+      ? { type: "normalDepth", ...segment, slope: outlet.slope }
+      : { type: outlet.condition === "zeroGradient" ? "outflow" : "criticalDepth", ...segment },
   };
   const boundaryProvenance: ProvenanceEntry[] = [];
   for (const edge of Object.keys(scenario.boundaries ?? {}) as Edge[]) {
