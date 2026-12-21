@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { writeArrayBuffer } from "geotiff";
+import { buildScenario } from "../src/scenario/build";
 import { describe, expect, it } from "vitest";
 import { createState } from "../src/core/grid";
 import type { Edge } from "../src/core/scenario";
@@ -119,4 +122,34 @@ it("preserves the active bed and balances stored water plus outlet flux against 
   const area = grid.dx * grid.dy;
   const stored = cells.reduce((sum, k) => sum + state.h[k] * area, 0);
   expect(stored + outflow).toBeCloseTo(rainRate * storm * cells.length * area, massDigits);
+});
+
+it("drains after rain with the default scenario outlet on a sloping DEM", async () => {
+  const input = JSON.parse(readFileSync("schemas/examples/scenario-v1-minimal.json", "utf8"));
+  input.terrain.cellSize = 30;
+  // Narrow north-south strip with a bed falling toward the southern edge.
+  input.terrain.catchment.coordinates = [[
+    [-68.10018, -39.0008], [-68.09982, -39.0008], [-68.09982, -38.9992],
+    [-68.10018, -38.9992], [-68.10018, -39.0008],
+  ]];
+  input.storm.durationS = storm;
+  input.storm.series = [{ t_s: 0, intensity_mm_h: rainRate * 3_600_000 }];
+  const raster = writeArrayBuffer(Float32Array.from({ length: 400 },
+    (_, k) => 10 - 0.11 * Math.floor(k / 20)), {
+    width: 20, height: 20, GeographicTypeGeoKey: 4326,
+    ModelPixelScale: [0.001, 0.001, 0],
+    ModelTiepoint: [0, 0, 0, -68.11, -38.99, 0], GTRasterTypeGeoKey: 1,
+  });
+  const { grid, state, options, outlet } = await buildScenario(input, async () => raster);
+  const solver = new ReferenceSolver(grid, state, options);
+  let peak = 0;
+  while (solver.time < storm + tail) {
+    solver.advance(30);
+    peak = Math.max(peak, state.h[outlet.index]);
+  }
+  const end = state.h[outlet.index];
+  expect(peak).toBeGreaterThan(0);
+  expect(end, `peak ${peak} m, end ${end} m`).toBeLessThan(maxEndDepth);
+  expect(end).toBeLessThan(peak * maxPeakFraction);
+  expect(options.boundaries?.[outlet.edge]).toMatchObject({ type: "normalDepth", slope: outlet.slope });
 });

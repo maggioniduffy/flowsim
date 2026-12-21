@@ -24,6 +24,7 @@ export interface Outlet {
   path: number[];
   auto: boolean;
   condition: OutletCondition["kind"];
+  conditionFallback?: "zero-manning";
   slope: number;
   slopeSource: "scenario" | "dem" | "fallback-critical";
   undrainedComponents: number;

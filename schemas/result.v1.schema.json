@@ -43,6 +43,7 @@
         "lat": { "type": "number" },
         "edge": { "enum": ["left", "right", "bottom", "top"] },
         "drainCells": { "type": "integer", "minimum": 0 },
+        "conditionFallback": { "const": "zero-manning" },
         "condition": { "enum": ["normalDepth", "criticalDepth", "zeroGradient"] },
         "slope": { "type": "number", "minimum": 0 },
         "slopeSource": { "enum": ["scenario", "dem", "fallback-critical"] },

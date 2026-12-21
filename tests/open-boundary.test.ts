@@ -127,3 +127,15 @@ it("limits zero-gradient outflow to a valid pair of segment endpoints", () => {
     expect(initial - totalVolume(state, grid)).toBeCloseTo(0.0002, 9);
   }
 });
+
+it("bounds a near-dry critical outlet by the HLLC dry-neighbour speed", () => {
+  const state = createState(grid);
+  const depth = 1.5e-6, dryThreshold = 1e-6, gravity = 9.81, cfl = 0.5;
+  state.h[5] = depth;
+  // At rest the critical ghost has depth 4h/9, below the dry cutoff.
+  const solver = new ReferenceSolver(grid, state, {
+    boundaries: { right: critical }, gravity, dryThreshold, cfl,
+  });
+  const drySpeed = 2 * Math.sqrt(gravity * depth);
+  expect(solver.stableDt()).toBeLessThanOrEqual(cfl * grid.dx / drySpeed);
+});

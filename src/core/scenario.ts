@@ -263,11 +263,12 @@ export function adaptiveDt(
   const length = Math.min(grid.dx, grid.dy);
   // CPU and GPU share this conservative ghost bound (derivation sin verificar).
   // V <= sqrt(gH), so V + sqrt(gH) <= 2R/3 <= 4(u + c)/3.
-  // Reflection and extrapolation already satisfy the interior speed bound.
+  // A wet cell can produce a ghost below the dry threshold. In that case
+  // HLLC uses |u| + 2c, bounded by twice the measured interior speed.
   if (edges.some((edge) => {
     const type = options.boundaries[edge].type;
     return type === "normalDepth" || type === "criticalDepth";
-  })) maxSpeed *= 4 / 3;
+  })) maxSpeed *= 2;
   for (const edge of edges) {
     const boundary = options.boundaries[edge];
     if (boundary.type !== "inflow") continue;
