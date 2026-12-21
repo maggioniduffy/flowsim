@@ -12,6 +12,8 @@ import { dataTable } from "./results";
 export type ToolStrings = typeof hydroToolStrings.es;
 export interface ToolDestination { label: string; ready: boolean }
 
+export interface GeometryOrigin { source: string; period?: string }
+
 interface ToolActions {
   addStorm: (storm: AlternatingBlockStorm["hyetograph"]) => void;
   concentrationTarget: () => ToolDestination | undefined;
@@ -69,7 +71,7 @@ export function mountDesignTools(initialLanguage: Language, action: ToolActions)
   let rationalIssue: ToolIssue | undefined;
   let selected: ConcentrationMethod | "" = "";
   let appliedTc: string | undefined;
-  const sources: Partial<Record<ConcentrationGeometryGroup, { source: string; fields: ConcentrationField[] }>> = {};
+  const sources: Partial<Record<ConcentrationGeometryGroup, GeometryOrigin & { fields: ConcentrationField[] }>> = {};
   let stormAdded = false;
   let storm: HTMLDetailsElement;
   let concentration: HTMLDetailsElement;
@@ -137,9 +139,16 @@ export function mountDesignTools(initialLanguage: Language, action: ToolActions)
         if (!item?.fields.length) continue;
         const labels = item.fields.map(field => t[field]).join(", ");
         const label = group === "basin" ? t.basinData : t[group];
-        const line = element("li", `${label} · ${t.copiedGeometry} · ${item.source} (${labels})`);
+        const line = element("li", `${label} · ${t.copiedGeometry} · ${item.source} · ${item.period ?? t.unspecifiedPeriod} (${labels})`);
         line.id = `hydro-geometry-source-${group}`;
         for (const field of item.fields) controls.get(field)?.setAttribute("aria-describedby", line.id);
+        provenance.append(line);
+      }
+      const manual = [...controls.values()].filter(control => control.value.trim() && !control.hasAttribute("aria-describedby"));
+      if (manual.length) {
+        const line = element("li", provenance.childElementCount ? t.otherManualInputs : t.manualInputs);
+        line.id = "hydro-manual-source";
+        for (const control of manual) control.setAttribute("aria-describedby", line.id);
         provenance.append(line);
       }
     }
@@ -226,7 +235,7 @@ export function mountDesignTools(initialLanguage: Language, action: ToolActions)
       output.append(settings([
         [t.rationalPeak, `${format(peak)} m³/s`], [t.coefficient, format(coefficient)],
         [t.rationalIntensity, `${format(intensity)} mm/h`], [t.rationalArea, `${format(area)} km²`],
-      ]));
+      ]), element("p", t.manualInputs, "muted"));
     }
     const input = (key: keyof RationalDraft, label: string) => toolField(label, rationalDraft[key], value => {
       rationalDraft[key] = value;
@@ -262,6 +271,11 @@ export function mountDesignTools(initialLanguage: Language, action: ToolActions)
   draw();
   return {
     tools, rationalBox,
+    resetCase() {
+      appliedTc = undefined;
+      stormAdded = false;
+      draw();
+    },
     refreshTarget() { updateTarget(); },
     openStorm() {
       storm.open = true;
@@ -271,8 +285,8 @@ export function mountDesignTools(initialLanguage: Language, action: ToolActions)
       concentration.open = true;
       concentration.querySelector("summary")?.focus();
     },
-    useGeometry(group: ConcentrationGeometryGroup, inputs: ConcentrationDraft, source: string) {
-      sources[group] = { source, fields: replaceConcentrationGeometry(tcDraft, group, inputs) };
+    useGeometry(group: ConcentrationGeometryGroup, inputs: ConcentrationDraft, origin: GeometryOrigin) {
+      sources[group] = { ...origin, fields: replaceConcentrationGeometry(tcDraft, group, inputs) };
       appliedTc = undefined;
       draw();
       concentration.open = true;

@@ -214,6 +214,8 @@ export function mountHydrology(initialLanguage: Language) {
 
   function replaceDraft(input: HydroCaseV0, example: boolean): void {
     draft = hydroDraft(input);
+    design.resetCase();
+    morphometry.resetCase();
     tcScenario = undefined;
     selection.rain = draft.hyetographs[0]?.id;
     selection.scenario = draft.scenarios[0]?.id;
