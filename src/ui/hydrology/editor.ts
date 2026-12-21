@@ -50,6 +50,10 @@ interface Actions {
   selectElement: (id: string, focus?: string) => void;
   compare: () => void;
   report: (text: string) => void;
+  openConcentration: (id: string, scenario?: string) => void;
+  concentrationAction: string;
+  openStorm: () => void;
+  stormAction: string;
 }
 
 function check(label: string, checked: boolean, change?: (checked: boolean) => void, key?: string): HTMLLabelElement {
@@ -128,6 +132,13 @@ export function drawing(draft: HydroDraft, selection: Selection, t: HydroStrings
   return network;
 }
 
+const blocksPerPage = 50;
+const rainPages = new WeakMap<RainDraft, number>();
+
+export function showRainBlock(rain: RainDraft, index: number): void {
+  rainPages.set(rain, Math.floor(index / blocksPerPage));
+}
+
 export function hydroEditor(draft: HydroDraft, selection: Selection, t: HydroStrings, action: Actions): HTMLElement[] {
   const name = (item: NamedItem) => draftItemName(draft, item, t);
   const choose = (label: string, value: string, list: Option[], update: (value: string) => void, path: string) =>
@@ -194,7 +205,12 @@ export function hydroEditor(draft: HydroDraft, selection: Selection, t: HydroStr
         `${data}.returnPeriodYears`, true),
       mode,
     );
-    const blocks = rain.series.map((point, index) => {
+    // Large generated hyetographs should not mount thousands of inputs at once.
+    const lastPage = Math.max(0, Math.ceil(rain.series.length / blocksPerPage) - 1);
+    const page = Math.min(rainPages.get(rain) ?? 0, lastPage);
+    const offset = page * blocksPerPage;
+    const blocks = rain.series.slice(offset, offset + blocksPerPage).map((point, slot) => {
+      const index = offset + slot;
       const path = `${data}.series[${index}]`;
       const remove = button(t.removeBlock, () => edit(() => {
         rain.series.splice(index, 1);
@@ -210,6 +226,7 @@ export function hydroEditor(draft: HydroDraft, selection: Selection, t: HydroStr
       const index = rain.series.length;
       edit(() => {
         rain.series.push({ t_s: "", amount: "" });
+        showRainBlock(rain, index);
         rain.verified = false;
       }, `${data}.series[${index}].t_s`);
     });
@@ -222,7 +239,18 @@ export function hydroEditor(draft: HydroDraft, selection: Selection, t: HydroStr
         selection.rain = draft.hyetographs[0]?.id;
       }, "rain-picker");
     });
-    return [inputs, ...blocks, actions(add, remove)];
+    function pageButton(label: string, next: number): HTMLButtonElement {
+      const control = button(label, () => {
+        rainPages.set(rain, next);
+        action.redraw(`${data}.series[${next * blocksPerPage}].t_s`);
+      });
+      return control;
+    }
+    const pages = page > 0 || page < lastPage ? actions(
+      ...(page > 0 ? [pageButton(t.previousBlocks, page - 1)] : []),
+      ...(page < lastPage ? [pageButton(t.nextBlocks, page + 1)] : []),
+    ) : undefined;
+    return [inputs, ...(pages ? [pages] : []), ...blocks, actions(add, remove)];
   }
 
   function rainSection(): HTMLElement {
@@ -238,7 +266,8 @@ export function hydroEditor(draft: HydroDraft, selection: Selection, t: HydroStr
       selection.rain = id;
       action.redraw("rain-picker");
     }, "rain-picker");
-    return group(t.rainfall, actions(add, ...(draft.hyetographs.length > 1 ? [pick] : [])), ...(rain ? rainFields(rain) : []));
+    return group(t.rainfall, actions(add, button(action.stormAction, action.openStorm),
+      ...(draft.hyetographs.length > 1 ? [pick] : [])), ...(rain ? rainFields(rain) : []));
   }
 
   function blockEditor(key: MethodBlock, block: BlockDraft, path: string): HTMLElement {
@@ -278,6 +307,9 @@ export function hydroEditor(draft: HydroDraft, selection: Selection, t: HydroStr
       ...(item.kind === "subbasin" ? (["loss", "transform", "baseflow"] as const).map(key =>
         blockEditor(key, item[key], `${path}.${key}`)) : []),
       ...(item.kind === "reach" ? [blockEditor("routing", item.routing, `${path}.routing`)] : []),
+      ...(item.kind === "subbasin" && item.transform.method ? [
+        actions(button(action.concentrationAction, () => action.openConcentration(item.id))),
+      ] : []),
       actions(button(t.removeElement, () => {
         const linked = removalReferences(draft, item.id);
         if (linked.length) return action.report(`${t.linked} ${linked.map(name).join(", ")}.`);
@@ -340,6 +372,8 @@ export function hydroEditor(draft: HydroDraft, selection: Selection, t: HydroStr
         rainChoice(override.hyetograph, value => { override.hyetograph = value; }, `${path}.hyetograph`));
       else if (block !== "hyetograph" && override[block]) fields.push(blockEditor(block, override[block], `${path}.${block}`));
     }
+    if (override.transform?.method) fields.push(actions(
+      button(action.concentrationAction, () => action.openConcentration(item.id, scenario.id))));
     fields.push(actions(button(t.removeOverride, () => edit(
       () => scenario.overrides.splice(index, 1), "override-target"))));
     const section = group(name(item), ...fields);

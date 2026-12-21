@@ -19,7 +19,6 @@ export type PlotOptions = {
   cursorX?: number;
   timeDomain?: readonly [number, number];
   barBounds?: readonly number[];
-  labelEnds?: boolean;
   readoutFormat?: PlotReadoutFormat;
   layoutSignal?: AbortSignal;
 };
@@ -65,7 +64,7 @@ function hideOverlappingEndTicks(labels: HTMLElement, signal: AbortSignal): void
 
 /** Stretch the SVG plot while the surrounding HTML axis labels keep their CSS type size. */
 export function plotChart(
-  { title, xLabel, yLabel, language, series, cursorX, timeDomain, barBounds, labelEnds, readoutFormat, layoutSignal }: PlotOptions,
+  { title, xLabel, yLabel, language, series, cursorX, timeDomain, barBounds, readoutFormat, layoutSignal }: PlotOptions,
   variant: "channel" | "viewer" | "hydro",
 ): HTMLElement {
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
@@ -82,6 +81,9 @@ export function plotChart(
       maxY = Math.max(maxY, series.reduce((total, row) => total + (row.values[i]?.[1] ?? 0), 0));
     }
     if (maxY === 0) maxY = 1;
+  } else if (variant === "hydro") {
+    minY = 0;
+    if (maxY <= 0) maxY = 1;
   }
   const xTicks = timeDomain ? [timeDomain[0], ...niceTicks(...timeDomain)
     .filter(tick => tick > timeDomain[0] && tick < timeDomain[1]), timeDomain[1]] : niceTicks(minX, maxX);
@@ -100,7 +102,7 @@ export function plotChart(
   const caption = element("figcaption");
   caption.append(element("strong", title));
   const channel = variant === "channel";
-  const showLegend = channel || Boolean(barBounds) || series.length > 1;
+  const showLegend = channel || variant === "hydro" || Boolean(barBounds) || series.length > 1;
   const swatchClass = channel ? "plot-swatch channel-chart-swatch" : "plot-swatch";
   for (const { name, style } of showLegend ? series : []) {
     const key = element("span", undefined, "chart-key");
@@ -170,30 +172,6 @@ export function plotChart(
     timeDomain ? value => x(value) / extent : undefined);
   if (timeDomain && layoutSignal) hideOverlappingEndTicks(xLabels, layoutSignal);
   plot.append(plotTicks(yTicks, "y", language, channel), svg, xLabels, element("span", xLabel, `${axisTitleClass} plot-axis-x`));
-  if (labelEnds && series.length) {
-    const ends = element("div", undefined, "plot-end-labels");
-    const endValues = series.map(({ name, values, style }) => {
-      const last = values.at(-1);
-      return { name, style, position: last ? y(last[1]) / extent * 100 : 50 };
-    }).sort((a, b) => a.position - b.position);
-    const spacing = 18;
-    const labels = endValues.map(({ position }, i) => Math.max(8 + i * spacing, Math.min(position, 92)));
-    for (let i = 1; i < labels.length; i++) labels[i] = Math.max(labels[i], labels[i - 1] + spacing);
-    for (let i = labels.length - 1; i >= 0; i--) labels[i] = Math.min(labels[i], 92 - (labels.length - 1 - i) * spacing);
-    const leaders = svgNode("svg", { viewBox: viewBox.join(" "), preserveAspectRatio: "none", "aria-hidden": "true" });
-    for (const [i, { name, style, position }] of endValues.entries()) {
-      const label = element("span", name, "hydro-end-label");
-      label.title = name;
-      label.style.setProperty("--tick-position", `${labels[i]}%`);
-      ends.append(label);
-      leaders.append(svgNode("line", {
-        class: style, x1: 0, x2: extent, y1: position * extent / 100, y2: labels[i] * extent / 100,
-        "vector-effect": "non-scaling-stroke",
-      }));
-    }
-    ends.prepend(leaders);
-    plot.append(ends);
-  }
   figure.append(caption, plot, plotReadout(plot, svg, { language, xLabel, yLabel, series, x, viewBox, intervalBounds: barBounds, ...readoutFormat }));
   return figure;
 }

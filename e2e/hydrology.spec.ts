@@ -66,7 +66,7 @@ test("builds and compares a case, exchanges files and keeps the narrow UI reacha
   await fill("Pérdida inicial (mm)", "1");
   await fill("Tasa constante (mm/h)", "1");
   await page.getByRole("button", { name: "Ejecutar" }).click();
-  await expect(page.locator(".hydro-end-label").filter({ hasText: "Comparación" })).toBeVisible();
+  await expect(page.locator(".hydro-chart").last().locator(".chart-key").filter({ hasText: "Comparación" })).toBeVisible();
   for (const name of ["Descargar hidrogramas CSV", "Descargar resumen CSV"]) {
     const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name }).click()]);
     expect(file.suggestedFilename()).toMatch(/\.csv$/);
@@ -129,7 +129,7 @@ test("renders the compared synthetic case at the requested viewport sizes", asyn
   await page.goto("/hydrology");
   await page.getByRole("button", { name: "Cargar caso sintético" }).click();
   await page.getByRole("button", { name: "Ejecutar" }).click();
-  await expect(page.locator(".hydro-end-label")).toHaveCount(2);
+  await expect(page.locator(".hydro-chart").last().locator(".chart-key")).toHaveText(["Caso base", "Mayores pérdidas"]);
   const plots = page.locator(".hydro-chart");
   await expect(plots).toHaveCount(2);
   await plots.last().locator(".plot-axes").focus();
@@ -270,7 +270,7 @@ test.describe("T7a review", () => {
     await expect(scenarioName).toBeFocused();
     await expect(page.getByLabel("Escenario para el CSV de hidrogramas").locator("option").last())
       .toHaveText("Pérdidas revisadas");
-    await expect(flow.locator(".hydro-end-label").filter({ hasText: "Pérdidas revisadas" })).toBeVisible();
+    await expect(flow.locator(".chart-key").filter({ hasText: "Pérdidas revisadas" })).toBeVisible();
   });
 });
 
@@ -297,4 +297,257 @@ test("preserves fractional sample times in chart readouts and tables", async ({ 
   await expect(flow.locator(".chart-readout")).toContainText("0,123456789");
   await page.getByText("Datos del hidrograma", { exact: true }).click();
   await expect(page.getByRole("rowheader", { name: "0,123456789", exact: true })).toBeVisible();
+});
+
+test("builds tools from entered values and applies only explicit choices", async ({ page }) => {
+  await page.goto("/hydrology");
+  await page.getByRole("button", { name: "Cargar caso sintético" }).click();
+  await page.getByTestId("hydro-schematic").getByRole("button", { name: "Subcuenca", exact: true }).click();
+  await page.getByRole("button", { name: "Abrir herramienta de tormenta" }).click();
+  await page.getByLabel("Duraciones IDF (min)").fill("5 10 15");
+  await page.getByLabel("Períodos de retorno IDF (años)").fill("10 25");
+  await page.getByLabel("Intensidades IDF (mm/h)").fill("60 72\n48 60\n40 50");
+  await page.getByLabel("Fuente de la IDF").fill("IDF de prueba");
+  await page.getByLabel("Período de la IDF").fill("1981–2010");
+  await page.getByLabel("Duración del bloque (min)").fill("5");
+  await page.getByLabel("Duración de la tormenta (min)").fill("15");
+  await page.getByLabel("Período de retorno de la tormenta (años)").fill("25");
+  await page.getByRole("button", { name: "Calcular tormenta" }).click();
+  const { alternatingBlockStorm, estimateTimeOfConcentration, measureBasin, measureChannel, rationalPeakDischargeM3s } = await import("../src/hydro");
+  const storm = alternatingBlockStorm({
+    durationsMinutes: [5, 10, 15], returnPeriodsYears: [10, 25], intensitiesMmH: [[60,72],[48,60],[40,50]],
+    source: "IDF de prueba", period: "1981–2010",
+  }, 5, 15, 25);
+  const number = new Intl.NumberFormat("es", { maximumSignificantDigits: 4 });
+  for (const depth of storm.blockDepthsMm) await expect(page.getByTestId("design-storm-result")).toContainText(number.format(depth));
+  await expect(page.getByLabel("Lluvia asignada").locator("option")).toHaveCount(2);
+  await page.getByRole("button", { name: "Agregar tormenta a las lluvias" }).click();
+  await expect(page.getByLabel("Lluvia a editar").locator("option:checked")).toHaveText("Tormenta de diseño");
+  await expect(page.getByLabel("Fuente", { exact: true })).toHaveValue("IDF de prueba");
+  await expect(page.getByLabel("Período", { exact: true })).toHaveValue("1981–2010");
+  await expect(page.getByLabel("Período de retorno (años)", { exact: true })).toHaveValue("25");
+  await page.getByText("Tiempo de concentración", { exact: true }).click();
+  await page.getByLabel("Longitud del cauce principal de Kirpich (m)").fill("800");
+  await page.getByLabel("Pendiente media del cauce principal de Kirpich (m/m)").fill("0.04");
+  for (const [label, value] of [
+    ["Longitud del curso de agua más largo (mi)", "1"],
+    ["Desnivel entre el punto más alto de la cuenca y la salida (ft)", "250"],
+    ["Longitud del cauce o recorrido evaluado por Témez (m)", "1300"],
+    ["Pendiente media de ese mismo cauce o recorrido (m/m)", "0.03"],
+    ["Longitud del cauce principal de Giandotti (m)", "800"],
+    ["Área de la cuenca (km²)", "2"],
+    ["Altura media de la cuenca sobre la salida (m)", "70"],
+    ["Longitud del recorrido de flujo más largo desde la divisoria hasta la salida (m)", "2000"],
+    ["Pendiente media del terreno de la cuenca (m/m)", "0.08"],
+    ["Número de curva para retardo NRCS (adimensional)", "75"],
+  ]) await page.getByLabel(label, { exact: true }).fill(value);
+  await expect(page.getByRole("button", { name: "Aplicar tiempo de concentración" })).toBeDisabled();
+  const tc = estimateTimeOfConcentration({ mainChannelLengthM: 800, channelSlopeMPerM: 0.04 }).kirpich.minutes!;
+  await expect(page.getByText("11,56 min", { exact: true })).toBeVisible();
+  await expect(page.getByText(/publicaciones originales.*sin consultar y sin verificar/i)).toBeVisible();
+  await page.getByLabel("Método para aplicar").selectOption("kirpich");
+  await page.getByRole("button", { name: "Aplicar tiempo de concentración" }).click();
+  await expect(page.getByLabel("Tiempo de concentración (min)", { exact: true }).first()).toHaveValue(String(tc));
+  await page.getByText("Chequeo racional", { exact: true }).click();
+  await page.getByLabel("Coeficiente de escorrentía (adimensional)").fill("0.6");
+  await page.getByLabel("Intensidad del chequeo racional (mm/h)").fill("32");
+  await page.getByLabel("Área del chequeo racional (km²)").fill("2");
+  await page.getByRole("button", { name: "Calcular pico racional" }).click();
+  await expect(page.getByTestId("rational-result").getByText("Pico racional", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("rational-result")).toContainText(`${number.format(rationalPeakDischargeM3s(0.6, 32, 2))} m³/s`);
+  await page.getByText("Morfometría", { exact: true }).click();
+  const geometry = { type: "Polygon" as const, coordinates: [[[-70, -38], [-69.99, -38], [-69.99, -37.99], [-70, -38]]]
+    .map(ring => ring.map(([x,y]) => [x,y] as [number, number])) };
+  const line = { type: "LineString" as const, coordinates: [[-70, -38], [-69.99, -38]] as [number, number][] };
+  await page.getByLabel("Archivo de geometría").setInputFiles({
+    name: "cuenca.geojson", mimeType: "application/geo+json",
+    buffer: Buffer.from(JSON.stringify({ type: "FeatureCollection", features: [
+      { type: "Feature", properties: { name: "Cuenca de prueba", area: "<b>99</b>" }, geometry },
+      { type: "Feature", properties: { name: "Cauce de prueba" }, geometry: line },
+    ] })),
+  });
+  const feature = page.getByLabel("Entidad geométrica");
+  await expect(feature).toHaveValue("");
+  await feature.selectOption({ label: "Cauce de prueba" });
+  await expect(page.getByTestId("morphometry-result")).toContainText(number.format(measureChannel(line).mainChannelLengthM));
+  await feature.selectOption({ label: "Cuenca de prueba" });
+  const measured = measureBasin(geometry);
+  await expect(page.getByTestId("morphometry-result")).toContainText(number.format(measured.basinAreaKm2));
+  await expect(page.getByTestId("morphometry-result")).toContainText("<b>99</b>");
+  await page.getByRole("button", { name: "Aplicar área a la subcuenca" }).click();
+  await expect(page.getByLabel("Área (km²)", { exact: true })).toHaveValue(String(measured.basinAreaKm2));
+  await page.getByRole("button", { name: "Ejecutar", exact: true }).click();
+  await expect(page.getByTestId("hydro-outlet")).toBeVisible();
+  await expect(page.getByTestId("rational-result")).toContainText(number.format(rationalPeakDischargeM3s(0.6, 32, 2)));
+  for (const theme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    for (const size of [{ width: 1280, height: 800 }, { width: 375, height: 812 }, { width: 640, height: 400 }]) {
+      await page.setViewportSize(size);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(size.width);
+      if (screenshotDirectory) {
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.screenshot({ path: `${screenshotDirectory}/tools-${theme}-${size.width}x${size.height}.png`, fullPage: true });
+        if (size.width === 1280) {
+          await page.getByText("Herramientas de diseño", { exact: true }).scrollIntoViewIfNeeded();
+          await page.screenshot({ path: `${screenshotDirectory}/tools-${theme}-desktop-open.png` });
+        }
+      }
+    }
+  }
+});
+
+
+test("applies time of concentration to the selected scenario override and clears edited tool previews", async ({ page }) => {
+  await page.goto("/hydrology");
+  await page.getByRole("button", { name: "Cargar caso sintético" }).click();
+  await page.getByTestId("hydro-schematic").getByRole("button", { name: "Subcuenca", exact: true }).click();
+  await page.getByLabel("Reemplazar Transformación").check();
+  const tools = page.getByRole("button", { name: "Abrir herramienta de tiempo de concentración" });
+  await tools.last().click();
+  await page.getByLabel("Longitud del cauce principal de Kirpich (m)").fill("800");
+  await page.getByLabel("Pendiente media del cauce principal de Kirpich (m/m)").fill("0.04");
+  await page.getByLabel("Método para aplicar").selectOption("kirpich");
+  await page.getByRole("button", { name: "Aplicar tiempo de concentración" }).click();
+  const elapsed = page.getByLabel("Tiempo de concentración (min)", { exact: true });
+  await expect(elapsed.first()).toHaveValue("25");
+  await expect(elapsed.last()).not.toHaveValue("25");
+  await expect(page.getByText("Tiempo de concentración aplicado a Subcuenca · Mayores pérdidas.")).toBeVisible();
+  await page.getByText("Tiempo de concentración", { exact: true }).click();
+  await page.getByText("Tiempo de concentración", { exact: true }).click();
+  await expect(page.getByLabel("Longitud del cauce principal de Kirpich (m)")).toHaveValue("800");
+  await page.getByText("Chequeo racional", { exact: true }).click();
+  await page.getByLabel("Coeficiente de escorrentía (adimensional)").fill("0.6");
+  await page.getByLabel("Intensidad del chequeo racional (mm/h)").fill("32");
+  await page.getByLabel("Área del chequeo racional (km²)").fill("2");
+  await page.getByRole("button", { name: "Calcular pico racional" }).click();
+  await expect(page.getByTestId("rational-result")).not.toBeEmpty();
+  await page.getByLabel("Área del chequeo racional (km²)").fill("3");
+  await expect(page.getByTestId("rational-result")).toBeEmpty();
+});
+
+test("replaces absent geometry inputs and keeps source attribution only on copied fields", async ({ page }) => {
+  await page.goto("/hydrology");
+  await page.getByText("Tiempo de concentración", { exact: true }).click();
+  const meanElevation = page.getByLabel("Altura media de la cuenca sobre la salida (m)");
+  const relief = page.getByLabel("Desnivel entre el punto más alto de la cuenca y la salida (ft)");
+  const basinSlope = page.getByLabel("Pendiente media del terreno de la cuenca (m/m)");
+  const channelSlope = page.getByLabel("Pendiente media del cauce principal de Kirpich (m/m)");
+  const otherSlope = page.getByLabel("Pendiente media de ese mismo cauce o recorrido (m/m)");
+  await meanElevation.fill("72");
+  await relief.fill("235");
+  await basinSlope.fill("0.05");
+  await channelSlope.fill("0.03");
+  await otherSlope.fill("0.02");
+
+  await page.getByText("Morfometría", { exact: true }).click();
+  const features = [
+    { type: "Feature", properties: { name: "Polígono" }, geometry: {
+      type: "Polygon", coordinates: [[[-70, -38], [-69.99, -38], [-69.99, -37.99], [-70, -38]]],
+    } },
+    { type: "Feature", properties: { name: "Línea" }, geometry: {
+      type: "LineString", coordinates: [[-70, -38], [-69.99, -38]],
+    } },
+  ];
+  await page.getByLabel("Archivo de geometría").setInputFiles({
+    name: "nueva.geojson", mimeType: "application/geo+json",
+    buffer: Buffer.from(JSON.stringify({ type: "FeatureCollection", features })),
+  });
+  const feature = page.getByLabel("Entidad geométrica");
+  await feature.selectOption({ label: "Polígono" });
+  await page.getByRole("button", { name: "Pasar datos de cuenca a tiempo de concentración" }).click();
+  await expect(meanElevation).toHaveValue("");
+  await expect(relief).toHaveValue("");
+  await expect(basinSlope).toHaveValue("");
+  await expect(channelSlope).toHaveValue("0.03");
+  const area = page.getByLabel("Área de la cuenca (km²)");
+  await expect(area).toHaveAccessibleDescription(/nueva\.geojson/);
+
+  await page.getByLabel("Archivo de geometría").setInputFiles({
+    name: "cauce.geojson", mimeType: "application/geo+json", buffer: Buffer.from(JSON.stringify(features[1])),
+  });
+  await page.getByLabel("Definición de cauce que cumple esta línea").selectOption("kirpich");
+  await page.getByRole("button", { name: "Pasar datos de cauce a tiempo de concentración" }).click();
+  await expect(channelSlope).toHaveValue("");
+  await expect(otherSlope).toHaveValue("0.02");
+  await expect(area).toHaveAccessibleDescription(/nueva\.geojson/);
+  const length = page.getByLabel("Longitud del cauce principal de Kirpich (m)");
+  await expect(length).toHaveAccessibleDescription(/cauce\.geojson/);
+  await area.fill("3");
+  await expect(area).not.toHaveAccessibleDescription(/nueva\.geojson/);
+  await expect(length).toHaveAccessibleDescription(/cauce\.geojson/);
+});
+
+
+test("loads the guide case and compares the documented outlet runs", async ({ page }) => {
+  const { fileURLToPath } = await import("node:url");
+  await page.goto("/hydrology");
+  await page.getByLabel("Cargar JSON").setInputFiles(
+    fileURLToPath(new URL("../docs/examples/event-hydrology.json", import.meta.url)),
+  );
+  await expect(page.getByLabel("Nombre del caso")).toHaveValue("Evento de ejemplo");
+  await page.getByRole("checkbox", { name: "Mayores pérdidas", exact: true }).check();
+  await page.getByRole("button", { name: "Ejecutar", exact: true }).click();
+  await expect(page.getByTestId("hydro-outlet")).toContainText("7,389 m³/s");
+  await expect(page.getByRole("row", { name: /Salida Mayores pérdidas/ })).toContainText("3,609");
+});
+
+test("anchors the hydrograph at zero and keeps four run colours stable", async ({ page }) => {
+  const { readFile } = await import("node:fs/promises");
+  const fixture = parseHydroCase(await readFile(new URL("../docs/examples/event-hydrology.json", import.meta.url), "utf8"));
+  const basin = fixture.elements.find(item => item.kind === "subbasin")!;
+  const caseData = parseHydroCase({
+    ...fixture,
+    elements: fixture.elements.map(item => item.kind === "subbasin"
+      ? { ...item, baseflow: { method: "constant", dischargeM3s: 2 } } : item),
+    scenarios: [
+      ...fixture.scenarios,
+      ...[5, 6].map((depth, index) => ({
+        id: `s${index + 2}`, name: `Escenario ${index + 2}`,
+        overrides: [{ element: basin.id, loss: { method: "initial-constant", initialLossMm: depth, constantRateMmH: 5 } }],
+      })),
+    ],
+  });
+  await page.goto("/hydrology");
+  await page.getByLabel("Cargar JSON").setInputFiles({
+    name: "comparacion.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(caseData)),
+  });
+  for (const name of ["Escenario 3", "Mayores pérdidas", "Escenario 2"]) {
+    await page.getByRole("checkbox", { name, exact: true }).check();
+  }
+  const run = page.getByRole("button", { name: "Ejecutar", exact: true });
+  await run.click();
+  const flow = page.locator("figure.hydro-chart").last();
+  const plot = flow.locator(".plot-axes");
+  await expect(plot.locator(".plot-y-ticks .plot-tick").first()).toHaveText("0");
+  const first = Number((await plot.locator("polyline.water").getAttribute("points"))!.split(" ")[0].split(",")[1]);
+  expect(first).toBeGreaterThan(0);
+  expect(first).toBeLessThan(1000);
+  const legend = flow.locator("figcaption .chart-key");
+  await expect(legend).toHaveText(["Caso base", "Mayores pérdidas", "Escenario 2", "Escenario 3"]);
+  const swatch = legend.locator("line");
+  const palettes = {
+    light: ["rgb(58, 110, 143)", "rgb(196, 87, 27)", "rgb(109, 40, 217)", "rgb(0, 153, 107)"],
+    dark: ["rgb(127, 169, 198)", "rgb(224, 96, 42)", "rgb(154, 108, 240)", "rgb(69, 214, 160)"],
+  };
+  for (const theme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    expect(await swatch.evaluateAll(lines => lines.map(line => getComputedStyle(line).stroke))).toEqual(palettes[theme]);
+    expect(await plot.locator("polyline").evaluateAll(lines => lines.map(line => getComputedStyle(line).stroke))).toEqual(palettes[theme]);
+    const dashes = await swatch.evaluateAll(lines => lines.map(line => getComputedStyle(line).strokeDasharray));
+    expect(new Set(dashes).size).toBe(4);
+    for (const size of [{ width: 1280, height: 800 }, { width: 375, height: 812 }]) {
+      await page.setViewportSize(size);
+      await flow.scrollIntoViewIfNeeded();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(size.width);
+      if (screenshotDirectory) await page.screenshot({
+        path: `${screenshotDirectory}/four-runs-${theme}-${size.width}x${size.height}.png`,
+      });
+    }
+  }
+  await page.getByRole("checkbox", { name: "Mayores pérdidas", exact: true }).uncheck();
+  await run.click();
+  await expect(legend).toHaveText(["Caso base", "Escenario 2", "Escenario 3"]);
+  expect(await swatch.evaluateAll(lines => lines.map(line => getComputedStyle(line).stroke)))
+    .toEqual([palettes.dark[0], palettes.dark[2], palettes.dark[3]]);
 });

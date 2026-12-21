@@ -1,0 +1,99 @@
+{
+  "kind": "event-hydrology",
+  "version": 0,
+  "name": "Evento de ejemplo",
+  "provenance": "caso sintético, sin período observado",
+  "control": {
+    "start": "2026-01-01T00:00:00Z",
+    "end": "2026-01-01T04:00:00Z",
+    "timeStepMinutes": 5
+  },
+  "hyetographs": [
+    {
+      "id": "storm",
+      "name": "Tormenta de diseño",
+      "data": {
+        "version": 0,
+        "source": "IDF sintética",
+        "period": "Sin período observado",
+        "returnPeriodYears": 25,
+        "durationS": 900,
+        "verified": false,
+        "series": [
+          {
+            "t_s": 0,
+            "intensity_mm_h": 30
+          },
+          {
+            "t_s": 300,
+            "intensity_mm_h": 72
+          },
+          {
+            "t_s": 600,
+            "intensity_mm_h": 48
+          }
+        ]
+      }
+    }
+  ],
+  "elements": [
+    {
+      "kind": "subbasin",
+      "id": "basin",
+      "name": "Cuenca",
+      "areaKm2": 2,
+      "downstream": "reach",
+      "hyetograph": "storm",
+      "loss": {
+        "method": "initial-constant",
+        "initialLossMm": 4,
+        "constantRateMmH": 5
+      },
+      "transform": {
+        "method": "clark",
+        "timeOfConcentrationMinutes": 11.560836914509688,
+        "storageCoefficientMinutes": 18
+      },
+      "baseflow": {
+        "method": "constant",
+        "dischargeM3s": 0.2
+      }
+    },
+    {
+      "kind": "reach",
+      "id": "reach",
+      "name": "Tramo",
+      "downstream": "outlet",
+      "routing": {
+        "method": "muskingum",
+        "k": {
+          "value": 10,
+          "unit": "minutes"
+        },
+        "x": 0.2,
+        "subreaches": 1
+      }
+    },
+    {
+      "kind": "outlet",
+      "id": "outlet",
+      "name": "Salida"
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "higher-losses",
+      "name": "Mayores pérdidas",
+      "overrides": [
+        {
+          "element": "basin",
+          "loss": {
+            "method": "initial-constant",
+            "initialLossMm": 8,
+            "constantRateMmH": 9
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -46,6 +46,9 @@
   --on-ctrl: #f3f2ee;
   --point-label: var(--on-ctrl);
   --water: #3a6e8f;
+  --hydro-scenario-1: #c4571b;
+  --hydro-scenario-2: #6d28d9;
+  --hydro-scenario-3: #00996b;
   --chart-surface: #fff;
 }
 
@@ -82,6 +85,9 @@
   --on-ctrl: #1b1c20;
   --point-label: var(--text);
   --water: #7fa9c6;
+  --hydro-scenario-1: #e0602a;
+  --hydro-scenario-2: #9a6cf0;
+  --hydro-scenario-3: #45d6a0;
   --chart-surface: #1b1c20;
 }
 
@@ -1118,45 +1124,73 @@ body.viewer-route { height: 100dvh; overflow: hidden; }
 .hydro-network-edges path { fill: none; stroke: var(--text-muted); stroke-width: 1.5; }
 
 .hydro-chart .plot-axes {
-  grid-template-columns: 6ch minmax(0, 1fr) minmax(88px, 22%);
+  grid-template-columns: 6ch minmax(0, 1fr);
   column-gap: var(--space-1);
 }
 .hydro-chart .plot-x-ticks { grid-row: 3; }
 .hydro-chart .plot-tick-overlap { visibility: hidden; }
 .hydro-chart .plot-axis-x { grid-row: 4; text-align: center; }
-.hydro-chart .plot-end-labels {
-  position: relative;
-  min-width: 0;
-  display: grid;
-  grid-template-columns: var(--space-3) minmax(0, 1fr);
-  grid-column: 3;
-  grid-row: 2;
-}
-.hydro-chart .plot-end-labels > svg { grid-column: 1; }
-.hydro-end-label {
-  position: absolute;
-  inset-inline: var(--space-3) 0;
-  top: var(--tick-position);
-  transform: translateY(-50%);
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  font-size: 12px;
-  line-height: 1.2;
-}
+.hydro-chart .plot-axes > svg { overflow: hidden; }
 .hydro-chart :is(path, rect).loss { fill: var(--text-muted); }
 .hydro-chart :is(path, rect).excess { fill: var(--water); }
-.hydro-chart :is(polyline, line):is(.scenario-1, .scenario-2, .scenario-3) { stroke: var(--text); stroke-width: 1.5; }
-.hydro-chart :is(polyline, line).scenario-1 { stroke-dasharray: 7 4; }
-.hydro-chart :is(polyline, line).scenario-2 { stroke-dasharray: 2 4; }
-.hydro-chart :is(polyline, line).scenario-3 { stroke-dasharray: 10 4 2 4; }
-.hydro-chart .plot-end-labels svg { opacity: .6; }
+.hydro-chart :is(polyline, line):is(.scenario-1, .scenario-2, .scenario-3) { stroke-width: 1.5; }
+.hydro-chart :is(polyline, line).scenario-1 { stroke: var(--hydro-scenario-1); stroke-dasharray: 7 4; }
+.hydro-chart :is(polyline, line).scenario-2 { stroke: var(--hydro-scenario-2); stroke-dasharray: 2 4; }
+.hydro-chart :is(polyline, line).scenario-3 { stroke: var(--hydro-scenario-3); stroke-dasharray: 10 4 2 4; }
 
 @media (max-width: 800px) {
   .topbar-navigation { flex-wrap: wrap; overflow: visible; }
   .hydro-chart .plot-x-ticks .plot-tick:not(:first-child):not(:nth-child(3)):not(:last-child) { visibility: hidden; }
   .hydro-workspace { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Hydrology design tools. */
+.hydro-left, .hydro-tools-panel, .hydro-tool-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  min-width: 0;
+}
+.hydro-tool {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sub);
+  padding: var(--space-3);
+  overflow-wrap: anywhere;
+}
+.hydro-tool > summary {
+  width: fit-content;
+  cursor: pointer;
+  font-weight: 500;
+}
+.hydro-tool > * + * { margin-top: var(--space-3); }
+.hydro-tool :is(summary, .pill, input, textarea, select) { scroll-margin-top: calc(3lh + var(--space-4)); }
+.hydro-tool :is(.hydro-tool-status, .hydro-tool-result, .channel-actions, p):empty { display: none; }
+.hydro-tool [hidden] { display: none; }
+.hydro-tool .channel-field textarea { min-height: calc(3lh + var(--space-3)); }
+.hydro-tool .pill { max-width: 100%; white-space: normal; }
+.hydro-tool-values {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  margin: var(--space-2) 0;
+}
+.hydro-tool-values dd { margin: 0; text-align: end; }
+.hydro-methods {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr));
+  align-items: start;
+  gap: var(--space-3);
+}
+.hydro-page .hydro-method {
+  min-width: 0;
+  padding: var(--space-3);
+  background: var(--raised);
+  border-radius: var(--radius-sub);
+}
+.hydro-method .channel-fields { grid-template-columns: minmax(0, 1fr); }
+.hydro-method ul, .hydro-tool-result ul { padding-inline-start: var(--space-4); }
+.hydro-method ul { font-size: 13px; }
+.hydro-tool-estimate { font-weight: 500; }
+.hydro-tool-sources { padding-inline-start: var(--space-4); }
+.hydro-tool-sources:empty { display: none; }
