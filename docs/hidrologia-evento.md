@@ -189,6 +189,4 @@ Caso base,Salida,7.389,30.000,18421.543,2.000,,,,,
 Los resultados para sitios reales y las publicaciones originales de las
 fórmulas históricas están **sin verificar**. Las publicaciones originales
 quedaron sin consultar. Se consultaron las fuentes
-citadas en la página. Las áreas del curso tampoco se pudieron contrastar
-porque sus archivos no están disponibles. El ejemplo y esta guía no
-incluyen datos del curso.
+citadas en la página.

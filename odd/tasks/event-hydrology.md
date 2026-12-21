@@ -74,7 +74,7 @@ Scope, decisions and frozen exit criteria: `plan/07-event-hydrology.md` (read "D
   - Runs happen in a web worker with a cancel button, as in `/channel`. An edited case marks old results as outdated.
   - Save and load JSON, download both CSV files. A synthetic example case loads from a button, labelled "caso sintético".
   - Every number carries its source and period or "caso sintético"; the notice "sin verificar para sitios reales" stays visible.
-- S9 (T8) README section and `docs/` user guide in Spanish and English with a worked example on user-entered synthetic data. Every figure in the guide comes from a run that a test repeats. It states what is sin verificar and that no course data are included.
+- S9 (T8) README section and `docs/` user guide in Spanish and English with a worked example on user-entered synthetic data. Every figure in the guide comes from a run that a test repeats. It states what is sin verificar.
 
 
 ## Tasks
@@ -125,3 +125,4 @@ Scope, decisions and frozen exit criteria: `plan/07-event-hydrology.md` (read "D
 - L29 (2026-12-21) User on the hydrograph: "esta aclaracion no esta buena, que sea arriba, indicando color, sin flechas" and "y si hay caudal base > 0, no corras el eje, que se vea en el hidrograma el "escalon" bas". S8 rewritten for the legend, the run colours and the zero axis. Colours checked by Opus in both themes: every pair at least 8.9 apart for red-green colour blindness and 15.9 for normal vision.
 - L30 (2026-12-21) User on GLO-30 elevation: "dale, hacelo en un PR aparte después del PR 8". The live site was built without a proxy address and no worker answers at the default Cloudflare name. Plan: a `vercel.json` rewrite limited to the GLO-30 tile path, placed before the catch-all rewrite, and the proxy address set to the site itself. Check HEAD, Range and missing-tile (404) replies on the preview deployment, then measure a real basin. Outside phase 7 parts 1 to 8.
 - L31 (2026-12-21) T7b, T8 and the chart changes reviewed by Opus: S8 and S9 covered. Opus reran typecheck, eslint on the touched folders and 349 focused unit tests, and viewed the four-run chart in light desktop and dark phone sizes. The browser tests were run by the worker; full suites run in CI. Not checked: a real phone, a screen reader, live GLO-30 elevation in this page. Pushing part 8 needs the user's go-ahead.
+- L32 (2026-12-21) User: "No importa el curso de mi facultad". The course-area check is dropped as a criterion (it was never run) and the guides no longer mention the course.

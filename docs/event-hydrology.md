@@ -188,6 +188,4 @@ Base case,Salida,7.389,30.000,18421.543,2.000,,,,,
 
 Results for real sites and the original publications of the historic
 formulas are **unverified**. The original publications were not consulted.
-The sources cited on the page were
-consulted. The course areas could not be compared because the files
-are unavailable. The example and this guide contain no course data.
+The sources cited on the page were consulted.
