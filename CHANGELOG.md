@@ -17,6 +17,8 @@
 
 - Event hydrology at `/hydrology` with case editing, scenario comparison,
   design tools, and bilingual guides with a loadable synthetic example.
+- The Vercel deployment serves GLO-30 elevation to `/viewer` and `/hydrology`
+  through its own `/dem` path.
 
 - Scenario v1 accepts `terrain.outletCondition` for normal depth with an
   optional slope, critical depth, or the legacy zero-gradient condition.

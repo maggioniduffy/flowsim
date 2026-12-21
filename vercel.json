@@ -1,3 +1,10 @@
 {
-  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+  "buildCommand": "VITE_DEM_PROXY_URL=${VITE_DEM_PROXY_URL:-/dem} npm run build",
+  "rewrites": [
+    {
+      "source": "/dem/(Copernicus_DSM_COG_10_[NS]\\d{2}_00_[EW]\\d{3}_00_DEM)/(Copernicus_DSM_COG_10_[NS]\\d{2}_00_[EW]\\d{3}_00_DEM\\.tif)",
+      "destination": "https://copernicus-dem-30m.s3.amazonaws.com/$1/$2"
+    },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
 }
