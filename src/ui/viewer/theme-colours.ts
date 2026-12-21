@@ -31,3 +31,12 @@ export function orderByLuminance(stops: RGB[]): RGB[] {
 export function dataRamp(name: string, read: (index: number) => RGB = i => themeColour(`${name}-${i}`)): RGB[] {
   return [1, 2, 3, 4].map(read);
 }
+
+/** Soften the relief under results, where the wet boundary uses the text colour. */
+export function resultReliefStops(stops: RGB[], surface: RGB): RGB[] {
+  return stops.map(([r, g, b]) => [
+    Math.round(0.4 * r + 0.6 * surface[0]),
+    Math.round(0.4 * g + 0.6 * surface[1]),
+    Math.round(0.4 * b + 0.6 * surface[2]),
+  ]);
+}

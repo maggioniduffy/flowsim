@@ -2,6 +2,7 @@ import { svgNode } from "./svg";
 import { element } from "../dom";
 import type { Language } from "../i18n";
 import { niceTicks } from "./axis";
+import { plotReadout } from "./readout";
 
 type Point = [number, number];
 type Series = { name: string; values: Point[]; style: "bed" | "max" | "surface" | "water" };
@@ -16,12 +17,13 @@ export type PlotOptions = {
 
 const extent = 1000;
 
-function axis(ticks: number[], axis: "x" | "y", language: Language, channel: boolean): HTMLElement {
+export function plotTicks(ticks: number[], axis: "x" | "y", language: Language, channel = false,
+  format?: Intl.NumberFormat): HTMLElement {
   const labels = element("div", undefined, `plot-${axis}-ticks`);
   const span = ticks[ticks.length - 1] - ticks[0];
   const step = span / (ticks.length - 1);
   const fractionDigits = Number.isFinite(step) && step > 0 ? Math.max(0, -Math.floor(Math.log10(step))) : 0;
-  const format = new Intl.NumberFormat(language, fractionDigits > 6
+  format ??= new Intl.NumberFormat(language, fractionDigits > 6
     ? { notation: "scientific", maximumSignificantDigits: 8 } : { maximumFractionDigits: fractionDigits });
   const tickClass = channel ? "plot-tick channel-tick num" : "plot-tick num";
   let longest = "";
@@ -82,7 +84,8 @@ export function plotChart(
   const names = series.map(({ name }) => name).join(", ");
   plot.setAttribute("aria-label", channel
     ? `${yLabel} · ${xLabel} · ${names}` : showLegend ? `${title}. ${names}.` : title);
-  const svg = svgNode("svg", { viewBox: `0 0 ${extent} ${extent}`, preserveAspectRatio: "none", "aria-hidden": "true" });
+  const viewBox = [0, 0, extent, extent] as const;
+  const svg = svgNode("svg", { viewBox: viewBox.join(" "), preserveAspectRatio: "none", "aria-hidden": "true" });
   for (const tick of yTicks) {
     svg.append(svgNode("line", { x1: 0, x2: extent, y1: y(tick), y2: y(tick), "vector-effect": "non-scaling-stroke" }));
   }
@@ -114,8 +117,8 @@ export function plotChart(
 
   const axisTitleClass = channel ? "plot-axis-title channel-axis-title" : "plot-axis-title";
   if (channel || yLabel !== title) plot.append(element("span", yLabel, `${axisTitleClass} plot-axis-y`));
-  plot.append(axis(yTicks, "y", language, channel),
-    svg, axis(xTicks, "x", language, channel), element("span", xLabel, `${axisTitleClass} plot-axis-x`));
-  figure.append(caption, plot);
+  plot.append(plotTicks(yTicks, "y", language, channel),
+    svg, plotTicks(xTicks, "x", language, channel), element("span", xLabel, `${axisTitleClass} plot-axis-x`));
+  figure.append(caption, plot, plotReadout(plot, svg, { language, xLabel, yLabel, series, x, viewBox }));
   return figure;
 }

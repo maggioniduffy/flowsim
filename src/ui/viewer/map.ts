@@ -14,7 +14,8 @@ import { basemapUrl, loadBasemap } from './basemap';
 import { formatTime } from './timeline';
 import { provenanceDetails, provenanceSummary } from './provenance';
 import { quantityMaximum, quantityValues, type Quantity } from './quantities';
-import { dataRamp, orderByLuminance, ramp, themeColour } from './theme-colours';
+import { dataRamp, orderByLuminance, ramp, resultReliefStops, themeColour } from './theme-colours';
+import { wetBoundaryPaths } from './wet-boundary';
 
 type Theme = 'light' | 'dark';
 const key = (import.meta.env.VITE_CARTO_KEY ?? '').trim();
@@ -28,7 +29,7 @@ function canvas(pixels: Uint8ClampedArray, nx: number, ny: number): HTMLCanvasEl
 
 /** Create a persistent map and its scenario/theme hillshade cache. */
 export function createMap(map: HTMLDivElement, legend: HTMLElement, caption: HTMLElement,
-  onClick: (coordinate: [number, number]) => void) {
+  onClick: (coordinate: [number, number], keyboard?: boolean) => void) {
   let currentScenario: BuiltScenario | undefined;
   let interacted = false;
   let overlay: GpuDepthOverlay | undefined;
@@ -36,13 +37,38 @@ export function createMap(map: HTMLDivElement, legend: HTMLElement, caption: HTM
   let overlayResult: RunResult | undefined;
   let overlayDraw = () => {};
   let lostDevice: GPUDevice | undefined;
-  const deck = new Deck({ parent: map, views: new MapView({ repeat: false }),
+  const surface = element('canvas', undefined, 'map-canvas');
+  surface.tabIndex = 0;
+  // Screen readers must pass the arrow, Enter and Space keys through to the map.
+  surface.setAttribute('role', 'application');
+  const instructions = element('p', undefined, 'visually-hidden');
+  instructions.id = 'viewer-map-instructions';
+  surface.setAttribute('aria-describedby', instructions.id);
+  const crosshair = element('span', undefined, 'map-crosshair');
+  crosshair.setAttribute('aria-hidden', 'true');
+  map.append(surface, instructions, crosshair);
+  let selectsAtCentre = false;
+  const deck = new Deck({ parent: map, canvas: surface, views: new MapView({ repeat: false }),
     initialViewState: { longitude: -68.13, latitude: -38.91, zoom: 10 },
     controller: { doubleClickZoom: false }, layers: [], onAfterRender: () => overlayDraw(), onViewStateChange: ({ interactionState }) => {
-      if (interactionState.isDragging || interactionState.isZooming) interacted = true;
+      if (interactionState.isDragging || interactionState.isPanning || interactionState.isZooming) interacted = true;
     }, onClick: info => {
       if (info.coordinate) onClick([info.coordinate[0], info.coordinate[1]]);
     } });
+  surface.addEventListener('keydown', event => {
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Equal', 'Minus'].includes(event.code)) {
+      // Deck still receives the key. Keep the browser from also scrolling the page.
+      event.preventDefault();
+      return;
+    }
+    if (!selectsAtCentre || (event.key !== 'Enter' && event.key !== ' ')) return;
+    event.preventDefault();
+    if (event.repeat || !deck.isInitialized) return;
+    const viewport = deck.getViewports()[0];
+    if (!viewport) return;
+    const [longitude, latitude] = viewport.unproject([map.clientWidth / 2, map.clientHeight / 2]);
+    onClick([longitude, latitude], true);
+  });
   function fitScenario(): void {
     if (!currentScenario || interacted || !map.clientWidth || !map.clientHeight) return;
     const corners = gridCorners(currentScenario.terrain);
@@ -56,6 +82,7 @@ export function createMap(map: HTMLDivElement, legend: HTMLElement, caption: HTM
   let cachedScenario: BuiltScenario | undefined;
   let cachedTheme: Theme | undefined;
   let relief: HTMLCanvasElement;
+  let resultRelief: HTMLCanvasElement;
   let tileLayer: typeof import('@deck.gl/geo-layers').TileLayer | undefined;
   let redraw = () => {};
   void loadBasemap(key, () => import('@deck.gl/geo-layers')).then(layer => {
@@ -64,8 +91,8 @@ export function createMap(map: HTMLDivElement, legend: HTMLElement, caption: HTM
   });
   function render(built: BuiltScenario | undefined, result: RunResult | undefined, frameIndex: number,
     quantity: Quantity, dry: number, language: Language, theme: Theme, demo: boolean, fit = false, points: [number, number][] = [],
-    section: [number, number][] = []) {
-    redraw = () => render(built, result, frameIndex, quantity, dry, language, theme, demo, false, points, section);
+    section: [number, number][] = [], canMark = false) {
+    redraw = () => render(built, result, frameIndex, quantity, dry, language, theme, demo, false, points, section, canMark);
     if (overlayResult !== result) {
       overlay?.destroy(); overlay = undefined; vectors?.remove(); vectors = undefined; overlayResult = result;
       delete map.dataset.depthOverlayError;
@@ -76,6 +103,10 @@ export function createMap(map: HTMLDivElement, legend: HTMLElement, caption: HTM
     map.dataset.depthRenderer = 'bitmap';
     const layers: Layer[] = [];
     const t = viewerStrings[language];
+    surface.setAttribute('aria-label', t.mapName);
+    if (instructions.textContent !== t.mapKeys) instructions.textContent = t.mapKeys;
+    selectsAtCentre = Boolean(result) && canMark;
+    crosshair.hidden = !selectsAtCentre;
     const fmt = (v: number) => new Intl.NumberFormat(language, { maximumFractionDigits: 2 }).format(v);
     if (tileLayer) layers.push(new tileLayer({ id: 'basemap',
       data: basemapUrl(theme, key),
@@ -106,13 +137,25 @@ export function createMap(map: HTMLDivElement, legend: HTMLElement, caption: HTM
       }
       if (cachedScenario !== built || cachedTheme !== theme) {
         const shade = hillshade(terrain.z, terrain.active, grid.nx, grid.ny, grid.dx, grid.dy);
-        relief = canvas(colourGrid(shade, terrain.active, grid.nx, grid.ny, 1,
-          orderByLuminance(ramp('relief', 4)), -1), grid.nx, grid.ny);
+        const stops = orderByLuminance(ramp('relief', 4));
+        relief = canvas(colourGrid(shade, terrain.active, grid.nx, grid.ny, 1, stops, -1), grid.nx, grid.ny);
+        resultRelief = canvas(colourGrid(shade, terrain.active, grid.nx, grid.ny, 1,
+          resultReliefStops(stops, themeColour('surface')), -1), grid.nx, grid.ny);
         cachedScenario = built;
         cachedTheme = theme;
       }
-      layers.push(new BitmapLayer({ id: 'hillshade', image: relief!, bounds, opacity: tileLayer ? .55 : 1 }));
+      layers.push(new BitmapLayer({ id: 'hillshade', image: result ? resultRelief! : relief!, bounds,
+        opacity: tileLayer ? 0.55 : 1 }));
+
       if (result) {
+        // The depth shader and the plotted depth frames compare Float32 values.
+        const threshold = quantity === 'depth' ? Math.max(0, Math.fround(dry)) : dry;
+        const values = quantityValues(quantity, result.frames[frameIndex], result.envelope, terrain.active, threshold);
+        const paths = wetBoundaryPaths(values, terrain.active, grid.nx, grid.ny,
+          (x, y) => cellCentre(terrain, x - 0.5, y - 0.5));
+        // The wet fill covers the inside half of the stroke in both renderers.
+        layers.push(new PathLayer({ id: 'wet-boundary', data: paths, getPath: path => path,
+          getColor: themeColour('text'), getWidth: 3, widthUnits: 'pixels' }));
         const max = quantityMaximum(quantity, result, terrain.active);
         const rampName = quantity === 'depth' || quantity === 'maxDepth' ? 'rain' : 'debris';
         if (quantity === 'depth' && result.gpuDepth && result.gpuDepth.device !== lostDevice) {
@@ -133,7 +176,7 @@ export function createMap(map: HTMLDivElement, legend: HTMLElement, caption: HTM
             overlayDraw = () => {
               const viewport = deck.getViewports()[0];
               if (viewport) {
-                selected.draw(gpuFrame, bounds, p => viewport.project(p), grid.nx, grid.ny, max, dry, stops);
+                selected.draw(gpuFrame, bounds, p => viewport.project(p), grid.nx, grid.ny, max, threshold, stops);
                 const width = map.clientWidth, height = map.clientHeight, dpr = window.devicePixelRatio || 1;
                 vectorCanvas.width = Math.round(width * dpr); vectorCanvas.height = Math.round(height * dpr);
                 const ctx = vectorCanvas.getContext('2d');
@@ -142,7 +185,8 @@ export function createMap(map: HTMLDivElement, legend: HTMLElement, caption: HTM
                   drawVectorOverlay(ctx, width, height, p => viewport.project(p), {
                     catchment: built.scenario.terrain.catchment.coordinates as [number, number][][],
                     outlet: cellCentre(terrain, built.outlet.index % grid.nx, Math.floor(built.outlet.index / grid.nx)),
-                    points, section, colours: { text: themeColour('text'), water: themeColour('water'), casing: themeColour('casing') },
+                    points, section, colours: { text: themeColour('text'), water: themeColour('water'),
+                      casing: themeColour('casing'), pointLabel: themeColour('point-label') },
                   });
                   vectorCanvas.style.display = '';
                 }
@@ -158,9 +202,9 @@ export function createMap(map: HTMLDivElement, legend: HTMLElement, caption: HTM
           }
         }
         if (map.dataset.depthRenderer !== 'gpu') {
-          const values = quantityValues(quantity, result.frames[frameIndex], result.envelope, terrain.active, dry);
           layers.push(new BitmapLayer({ id: 'result', image: canvas(colourGrid(values, terrain.active,
-            grid.nx, grid.ny, max, dataRamp(rampName), quantity === 'timeOfMax' ? -1 : 0), grid.nx, grid.ny), bounds }));
+            grid.nx, grid.ny, max, dataRamp(rampName), quantity === 'timeOfMax' ? -1 : 0), grid.nx, grid.ny), bounds,
+            textureParameters: { minFilter: 'nearest', magFilter: 'nearest' } }));
         }
         const bar = element('div', undefined, 'legend-ramp');
         bar.style.background = `linear-gradient(to right, ${Array.from({ length: 4 }, (_, i) => `var(--${rampName}-${i + 1})`).join(', ')})`;
@@ -172,6 +216,7 @@ export function createMap(map: HTMLDivElement, legend: HTMLElement, caption: HTM
         legend.append(element('strong', quantity === 'timeOfMax' ? `${t[quantity]} (${t.minutes})` : t[quantity]), bar, ticks,
           element('p', timeText, 'num'), element('p', provenanceSummary(built, t, demo), 'provenance-summary'), provenanceDetails(built, t));
         if (quantity === 'timeOfMax') legend.append(element('p', t.timeOfMaxNote));
+        legend.append(element('p', t.wetBoundary, 'legend-wet-boundary'));
         map.dataset.frameTime = String(time);
       }
       // On the GPU path the vector canvas draws these above the depth overlay instead.
@@ -192,7 +237,7 @@ export function createMap(map: HTMLDivElement, legend: HTMLElement, caption: HTM
         getRadius: vectorStyle.pointRadius, radiusUnits: 'pixels', getFillColor: themeColour('casing'),
         stroked: true, getLineColor: themeColour('text'), lineWidthMinPixels: vectorStyle.markerWidth }));
       layers.push(new TextLayer({ id: 'point-labels', data, getPosition: d => d.position,
-        getText: d => d.label, getColor: themeColour('text'), getSize: vectorStyle.labelSize }));
+        getText: d => d.label, getColor: themeColour('point-label'), getSize: vectorStyle.labelSize }));
     }
     if (section.length && map.dataset.depthRenderer !== 'gpu') {
       layers.push(new ScatterplotLayer({ id: 'section-endpoints', data: section,

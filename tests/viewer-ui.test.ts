@@ -113,3 +113,14 @@ it('uses Tirante in the Spanish viewer and verification interface', () => {
   expect(verification.h).toBe('Tirante');
   expect(JSON.stringify([t, verification])).not.toMatch(/\bcalados?\b/i);
 });
+
+it('S8 gives bilingual GLO-30 recovery options and uses voseo in tool instructions', () => {
+  expect(viewerStrings.es['error_glo-missing-proxy']).toBe(
+    'El terreno GLO-30 no está disponible en esta versión. Ejecutá la demo o cargá un escenario con un GeoTIFF local.',
+  );
+  expect(viewerStrings.en['error_glo-missing-proxy']).toBe(
+    'GLO-30 terrain is unavailable in this version. Run the demo or load a scenario with a local GeoTIFF.',
+  );
+  expect(viewerStrings.es.emptyPoints).toMatch(/Elegí.*hacé clic/);
+  expect(viewerStrings.es.emptySection).toMatch(/Elegí.*marcá/);
+});
