@@ -296,6 +296,20 @@ bucket, for GLO-30 tile names only. The Vercel build uses `/dem` as
 `VITE_DEM_PROXY_URL` unless the project sets another address, so elevation works
 in `/viewer` and `/hydrology`. This traffic counts towards the Vercel plan.
 
+## Link preview image
+
+`public/og.jpg` is the image social networks show for a link to the site. The
+relief is Copernicus GLO-30 terrain between 69.35° W and 69.19° W and between
+32.75° S and 32.66° S. The water is the maximum depth from a CPU solver run of
+5400 s on a 50 m grid, with Manning 0.035 and a **synthetic storm** of 80 mm/h
+for one hour. It does not show an observed event and is not verified for that
+place. For the drawing only, small isolated ponds were removed, the depth was
+smoothed and capped at 6 m, and heights were exaggerated 1.25 times.
+
+Terrain: produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus
+Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union
+and ESA; all rights reserved.
+
 ## Licence
 
 [Apache-2.0](LICENSE).
