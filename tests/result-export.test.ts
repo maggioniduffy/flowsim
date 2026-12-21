@@ -19,12 +19,15 @@ const meta = {
 let built: BuiltScenario;
 let run: RunResult;
 
-beforeAll(async () => {
-  const raster = writeArrayBuffer(new Float32Array(400).fill(10), {
+function loadRaster() {
+  return writeArrayBuffer(new Float32Array(400).fill(10), {
     width: 20, height: 20, GeographicTypeGeoKey: 4326,
     ModelPixelScale: [0.01, 0.01, 0],
     ModelTiepoint: [0, 0, 0, -68.2, -38.9, 0], GTRasterTypeGeoKey: 1,
   });
+}
+
+beforeAll(async () => {
   built = await buildScenario({
     version: 0,
     name: "Synthetic export test",
@@ -41,7 +44,7 @@ beforeAll(async () => {
     storm: { version: 0, source: "Synthetic storm", period: "caso sintético", durationS: 3,
       series: [{ t_s: 0, intensity_mm_h: 36 }] },
     output: { times_s: [0, 3] },
-  }, async () => raster);
+  }, async () => loadRaster());
   run = await simulate(built, { backend: "cpu", until: 3, snapshotIntervalS: 2 });
 });
 
@@ -61,8 +64,28 @@ it("validates the exported JSON and the published example against the result sch
   expect(validate({ ...json, verificationStatus: "verified" })).toBe(false);
 });
 
+it("exports the snapped centre and the original point from the full example", async () => {
+  const data = readJson("../schemas/examples/scenario-v1-full.json");
+  const example = await buildScenario(data, async () => loadRaster());
+  const result = await simulate(example, { backend: "cpu", until: 3, snapshotIntervalS: 2 });
+  const { json } = exportResult(example, result, meta);
+  const schema = readJson("../schemas/result.v1.schema.json") as object;
+  const validate = new Ajv2020({ validateFormats: false }).compile(schema);
+  expect(validate(json), JSON.stringify(validate.errors)).toBe(true);
+  expect(json.outlet).toMatchObject({
+    condition: "normalDepth", slope: 0.001, slopeSource: "scenario",
+    snap: { originalLon: -68.1, originalLat: -39.011, usedLon: json.outlet.lon, usedLat: json.outlet.lat },
+  });
+  expect(json.outlet.snap?.distance_m).toBeGreaterThan(0);
+  expect(json.outlet.snap?.distance_m).toBeLessThanOrEqual(500);
+});
+
 it("exports solver metadata, grid georeference, provenance and verification status", () => {
   const { json } = exportResult(built, run, meta);
+  const { index, path, edge } = built.outlet;
+  const [lon, lat] = cellCentre(built.terrain, index % built.grid.nx, Math.floor(index / built.grid.nx));
+  expect(json.outlet).toEqual({ lon, lat, edge, drainCells: path.length, condition: "criticalDepth",
+    slope: 0.0001, slopeSource: "fallback-critical", undrainedComponents: 0 });
   expect(json.schemaVersion).toBe(1);
   expect(json.metadata).toEqual({
     solverVersion: meta.solverVersion, commit: meta.commit, createdAt: meta.createdAt,
