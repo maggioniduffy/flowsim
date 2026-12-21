@@ -7,6 +7,9 @@
 - Depths near catchment outlets will change compared with 0.1.0. The default
   drain slopes downhill and ends at a normal-depth boundary. Flat or adverse
   terrain falls back to critical depth.
+- With zero Manning n at the outlet, the default condition uses critical
+  depth and records `conditionFallback: "zero-manning"` in the result.
+  Explicit normal depth at zero roughness raises `OUTLET_ZERO_MANNING`.
 - Automatic selection ignores holes and routes the drain away from other
   active cells. Each outlet opens one cell of the grid edge.
 
