@@ -185,12 +185,8 @@ function parseInstant(value: string, path: string): Instant {
   return { seconds: BigInt(seconds), fraction };
 }
 
-function parseControl(value: unknown): HydroControl {
-  const control = object(value, "control");
-  keys(control, "control", ["start", "end", "timeStepMinutes"]);
-  const start = str(control.start, "control.start");
-  const end = str(control.end, "control.end");
-  const timeStepMinutes = positive(control.timeStepMinutes, "control.timeStepMinutes");
+/** Return the number of whole time steps in a parsed control. */
+export function hydroStepCount({ start, end, timeStepMinutes }: HydroControl): number {
   const from = parseInstant(start, "control.start");
   const to = parseInstant(end, "control.end");
 
@@ -206,7 +202,19 @@ function parseControl(value: unknown): HydroControl {
   const step = BigInt(whole + fraction) * 60n * 10n ** BigInt(places - stepPlaces);
   if (duration <= 0n) fail("control.end", "CASE_TIME_ORDER", "must be after start");
   if (duration % step !== 0n) fail("control.timeStepMinutes", "CASE_TIME_STEPS", "must divide the simulation duration into whole time steps");
-  return { start, end, timeStepMinutes };
+  return Number(duration / step);
+}
+
+function parseControl(value: unknown): HydroControl {
+  const control = object(value, "control");
+  keys(control, "control", ["start", "end", "timeStepMinutes"]);
+  const parsed = {
+    start: str(control.start, "control.start"),
+    end: str(control.end, "control.end"),
+    timeStepMinutes: positive(control.timeStepMinutes, "control.timeStepMinutes"),
+  };
+  hydroStepCount(parsed);
+  return parsed;
 }
 
 function parseRain(value: unknown, path: string): HydroHyetograph {
