@@ -10,6 +10,7 @@ class Node {
   className = '';
   constructor(public tag: string) {}
   setAttribute(key: string, value: string) { this.attributes[key] = value; }
+  addEventListener() {}
   append(...nodes: Node[]) { this.children.push(...nodes); }
 }
 function nodes(root: Node, tag: string): Node[] {
@@ -63,12 +64,14 @@ it('uses the mark styles for the section legend swatches', () => {
     .toEqual(nodes(chart, 'polyline').slice(1).map(n => n.attributes.class));
 });
 
-it('preserves the verification plot attributes', () => {
+it('preserves verification series geometry when laying out HTML axes', () => {
   const chart = verificationPlot({ axis: 'time', quantity: 'volume', unit: 'm³', x: [0, 1],
     numeric: [1, 2], analytic: [1, 3] }, 'en') as unknown as Node;
   const svg = nodes(chart, 'svg')[0];
-  expect(svg.attributes.viewBox).toBe('0 0 420 220');
-  expect(svg.attributes.role).toBe('img');
+  expect(svg.attributes.viewBox).toBe('62 12 336 166');
+  expect(svg.attributes.preserveAspectRatio).toBe('none');
+  expect(nodes(chart, 'div').find(n => n.attributes.role === 'img')?.attributes['aria-label'])
+    .toBe('Volume (m³). Time (s). Numerical, Analytic.');
   expect(nodes(svg, 'polyline').map(n => n.attributes.class)).toEqual(['numeric', 'analytic']);
   expect(nodes(svg, 'polyline')[0].attributes.points).toBe('62.00,170.45 398.00,95.00');
 });

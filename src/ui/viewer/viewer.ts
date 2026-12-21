@@ -15,6 +15,7 @@ import { quantities, TIME_OF_MAX_MIN_DEPTH, type Quantity } from './quantities';
 import { formatTime, renderTimeline } from './timeline';
 import { provenanceDetails, provenanceSummary } from './provenance';
 import { attachDropZone } from '../drop-zone';
+import { restorePlotReadout } from '../plot/readout';
 
 type Theme = 'light' | 'dark';
 type Context = { language: Language; theme: Theme };
@@ -35,6 +36,7 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
   let tool: 'pan' | 'point' | 'section' = 'pan';
   let points: LonLat[] = [], section: LonLat[] = [];
   let outside = false;
+  let keyboardSelection = false;
   let tab: ResultsTab = 'points';
   const split = { wide: 0.38, narrow: 0.45 };
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -56,6 +58,10 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
   mapCard.append(map, legend, caption);
   const mapColumn = element('div', undefined, 'viewer-mapcol');
   mapColumn.append(mapCard, timeline);
+  const mapAnnouncement = element('div', undefined, 'visually-hidden map-announcement');
+  mapAnnouncement.setAttribute('aria-live', 'polite');
+  mapAnnouncement.setAttribute('aria-atomic', 'true');
+  const title = element('h1', undefined, 'visually-hidden');
   const divider = element('button', undefined, 'viewer-divider');
   divider.type = 'button';
   divider.dataset.testid = 'viewer-divider';
@@ -69,7 +75,10 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
   notice.dataset.testid = 'site-notice';
   const source = element('p', '', 'viewer-source');
   source.dataset.testid = 'viewer-source';
-  resultsHead.append(tabs, notice, source);
+  const resultsTitle = element('h2', undefined, 'visually-hidden');
+  resultsTitle.id = 'viewer-results-heading';
+  results.setAttribute('aria-labelledby', resultsTitle.id);
+  resultsHead.append(resultsTitle, tabs, notice, source);
   const panes: Record<ResultsTab, HTMLElement> = {
     points: element('div', undefined, 'viewer-pane'),
     section: element('div', undefined, 'viewer-pane'),
@@ -86,13 +95,16 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
   }
   results.append(resultsHead, panes.points, panes.section, panes.provenance);
   layout.append(rail, mapColumn, divider, results);
-  container.replaceChildren(layout);
+  container.replaceChildren(title, layout, mapAnnouncement);
   const narrow = matchMedia('(max-width: 800px)');
   // Account for the divider and grid gaps as well as the fixed rail.
   const reserved = () => narrow.matches ? 0 : (railWidth + 10 + 3 * 4) / Math.max(1, layout.clientWidth);
+  const verticalSplitSize = () => Math.max(640, window.innerHeight);
+  let dragStartY = 0;
+  let dragStartSplit = 0;
   function applySplit(): void {
     layout.style.setProperty('--rw', `${(split.wide * 100).toFixed(2)}%`);
-    layout.style.setProperty('--rh', `${(split.narrow * 100).toFixed(2)}%`);
+    layout.style.setProperty('--map-share', String(1 - split.narrow));
   }
   function setSplit(fraction: number): void {
     split[narrow.matches ? 'narrow' : 'wide'] = clampSplit(fraction, reserved());
@@ -101,13 +113,15 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
   const currentSplit = () => narrow.matches ? split.narrow : split.wide;
   divider.addEventListener('pointerdown', e => {
     if (e.button !== 0) return;
+    dragStartY = e.clientY;
+    dragStartSplit = split.narrow;
     divider.setPointerCapture(e.pointerId);
     divider.classList.add('drag');
   });
   divider.addEventListener('pointermove', e => {
     if (!divider.classList.contains('drag')) return;
     const box = layout.getBoundingClientRect();
-    setSplit(narrow.matches ? splitFromPointer(e.clientY, box.top, box.height, 0)
+    setSplit(narrow.matches ? dragStartSplit - (e.clientY - dragStartY) / verticalSplitSize()
       : splitFromPointer(e.clientX, box.left, box.width, reserved()));
   });
   const endDrag = () => divider.classList.remove('drag');
@@ -126,13 +140,21 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
     applySplit();
   });
   layoutObserver.observe(layout);
-  const drawMap = createMap(map, legend, caption, coordinate => {
+  const drawMap = createMap(map, legend, caption, (coordinate, keyboard = false) => {
     const { built, result } = runState;
     if (!result || !built || tool === 'pan') return;
+    const t = viewerStrings[language];
+    keyboardSelection = keyboard;
+    let announcement: string;
     if (tool === 'point') {
       outside = !pointSeries(result, built, ...coordinate);
       if (!outside) points = addPoint(points, coordinate);
-    } else section = addSectionPoint(section, coordinate);
+      announcement = outside ? t.outside : t.pointMarked(points.length);
+    } else {
+      section = addSectionPoint(section, coordinate);
+      announcement = section.length === 1 ? t.sectionStart : t.sectionEnd;
+    }
+    if (keyboard) mapAnnouncement.textContent = announcement;
     render();
   });
   const fmt = (v: number) => new Intl.NumberFormat(language, { maximumFractionDigits: 2 }).format(v);
@@ -145,7 +167,7 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
     if (!result) return;
     frame = Math.max(0, Math.min(index, result.frames.length - 1));
     if (frame === result.frames.length - 1) stop();
-    renderMap();
+    renderMap(false, true);
   }
   function toggle(): void {
     const { result } = runState;
@@ -155,19 +177,22 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
       if (frame === result.frames.length - 1) frame = 0;
       timer = setInterval(() => seek(frame + 1), 250);
     }
-    renderMap();
+    renderMap(false, true);
   }
-  function renderMap(fit = false): void {
+  function renderMap(fit = false, replay = false): void {
     const { built, result, dry, demo } = runState;
-    drawMap(built, result, frame, quantity, dry, language, theme, demo, fit, points, section);
-    renderCharts();
+    drawMap(built, result, frame, quantity, dry, language, theme, demo, fit, points, section, tool !== 'pan');
+    renderCharts(replay);
     renderTimeline(timeline, language, result?.times ?? [], frame, timer !== undefined, seek, toggle);
   }
-  function renderCharts(): void {
+  function renderCharts(replay: boolean): void {
     const { built, result, demo } = runState;
     const t = viewerStrings[language];
     const scroll = { points: panes.points.scrollTop, section: panes.section.scrollTop };
     const root = panes.points, sectionRoot = panes.section;
+    const activePane = panes[tab];
+    const previous = replay ? [...activePane.querySelectorAll<HTMLElement>('.plot-axes')] : [];
+    const focused = previous.indexOf(document.activeElement as HTMLElement);
     root.replaceChildren();
     sectionRoot.replaceChildren();
     if (!result || !built) {
@@ -234,12 +259,16 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
         sectionRoot.append(chart, depthChart);
       }
     } else sectionRoot.append(element('p', t.emptySection, 'muted'));
+    if (previous.length) activePane.querySelectorAll<HTMLElement>('.plot-axes').forEach((plot, index) => {
+      if (previous[index]) restorePlotReadout(previous[index], plot, index === focused);
+    });
     panes.points.scrollTop = scroll.points;
     panes.section.scrollTop = scroll.section;
   }
   function renderResults(): void {
     const { built, demo, backend } = runState;
     const t = viewerStrings[language];
+    resultsTitle.textContent = t.results;
     notice.textContent = t.notice;
     divider.setAttribute('aria-label', t.resizeResults);
     const labels: Record<ResultsTab, string> = { points: t.points, section: t.section, provenance: t.provenance };
@@ -281,7 +310,7 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
     }
     const prov = element('section', undefined, 'viewer-provenance');
     prov.dataset.testid = 'provenance';
-    prov.append(element('h2', t.provenance));
+    prov.append(element('h3', t.provenance));
     const list = element('dl', undefined, 'provenance-list');
     for (const p of built.provenance) {
       list.append(element('dt', t[p.input]));
@@ -325,6 +354,7 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
     const { phase, built, result, error, backend, progress, download } = runState;
     const running = phase === 'loading' || phase === 'running';
     const t = viewerStrings[language];
+    title.textContent = t.pageTitle;
     rail.dataset.dropLabel = t.dropFiles;
     rail.replaceChildren();
     rail.setAttribute('aria-label', t.controls);
@@ -346,13 +376,16 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
     for (const option of ['pan', 'point', 'section'] as const) {
       const button = element('button', t[option]);
       button.disabled = !result;
+      button.dataset.mapTool = option;
       button.setAttribute('aria-pressed', String(tool === option));
       button.onclick = () => {
+        const focused = document.activeElement === button;
         tool = option;
         outside = false;
         if (option === 'point') tab = 'points';
         if (option === 'section') tab = 'section';
         render();
+        if (focused) rail.querySelector<HTMLButtonElement>(`[data-map-tool="${option}"]`)?.focus({ preventScroll: true });
       };
       tools.append(button);
     }
@@ -404,7 +437,7 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
       const alert = element('p', t[`error_${error.code}`]);
       alert.setAttribute('role', 'alert');
       runBlock.append(alert);
-      if (error.detail) {
+      if (error.detail && error.code !== 'glo-missing-proxy') {
         const details = element('details', undefined, 'rail-error-details');
         details.append(element('summary', t.errorDetails), element('div', error.detail));
         runBlock.append(details);
@@ -419,7 +452,7 @@ export function mountViewer(container: HTMLElement, initial: Context): { update:
       view.append(control, element('p', t[`hint_${quantity}`], 'rail-hint'), tools);
       if (outside) {
         const status = element('p', t.outside);
-        status.setAttribute('role', 'status');
+        if (!keyboardSelection) status.setAttribute('role', 'status');
         view.append(status);
       }
       rail.append(view);

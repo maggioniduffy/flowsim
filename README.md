@@ -234,13 +234,23 @@ After a run the map shows depth, velocity and the maximum envelopes (max
 depth, max velocity, max h·|u|). The timeline replays frames saved every
 60 s. The point tool plots depth, velocity and unit discharge at up to
 three points; the section tool draws bed, water surface and maximum water
-surface along a line. Every panel shows the inputs' sources and periods,
+surface along a line. To mark the map centre with the keyboard, select
+Point or Section, focus the map, and press Enter or Space. Use the arrow
+keys to pan and + or − to zoom. Hover or tap a viewer, channel or
+verification chart to read the nearest saved sample. With the chart focused,
+use Left, Right, Home and End to move the readout and Escape to clear it.
+The timeline cursor continues to mark the playback time.
+Every panel shows the inputs' sources and periods,
 and the notice "Modelo verificado con casos de referencia; sin verificar
 para sitios reales" is always visible.
 
 Time of maximum depth is shown only for cells whose maximum depth is at least 1 cm.
 
-The background is a hillshade of the scenario DEM. A CARTO basemap is
+The background is a hillshade of the scenario DEM. The viewer softens the
+relief beneath results and draws a thin line along the wet/dry boundary in
+both depth renderers. The legend moves below the map at widths of 800 CSS
+pixels or less, and the map keeps at least 280 CSS pixels on narrow or
+short screens. A CARTO basemap is
 added only when the build variable `VITE_CARTO_KEY` holds a CARTO
 basemaps key, as in the host app; its attribution is then always shown.
 
