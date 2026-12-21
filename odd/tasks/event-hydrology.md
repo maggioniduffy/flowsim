@@ -54,7 +54,7 @@ S5–S9 follow `plan/07-event-hydrology.md` and are detailed here before each ta
 | T0 | S0, S1 | 1 | delegated: Codex Sol (role override) | completa (RED unresolved import → GREEN 71/71 focused; typecheck, eslint) | 222bc2a |
 | T1 | S2 | 2 | delegated: Codex Sol (one worker with T2), parallel with T3; review Codex Terra | completa (GREEN 4/4 focused; CN error 5.6e-16) | see git log |
 | T2 | S3 | 2 | delegated: Codex Sol (with T1); review Codex Terra | completa (GREEN 6/6 focused; ordinates 2.2e-16 of peak, volume 1.1e-16) | see git log |
-| T3 | S4 | 3 | delegated: Codex Sol, parallel with T1+T2, disjoint files | en curso | |
+| T3 | S4 | 3 | delegated: Codex Sol, parallel with T1+T2, disjoint files; review Codex Terra | completa (published example within 0.005 m³/s; end-to-end balance ≤ 0.5 %, fails at 7.02 % with lag storage zeroed) | see git log |
 | T4 | S5 | 4 | delegated: Codex Sol | pendiente | |
 | T5 | S6 | 5 | delegated: Codex Sol | pendiente | |
 | T6 | S7 | 6 | delegated: Codex Sol | pendiente | |
