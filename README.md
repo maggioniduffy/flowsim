@@ -80,6 +80,60 @@ See the [scenario v0 schema](schemas/scenario.v0.schema.json),
 [scenario v1 schema](schemas/scenario.v1.schema.json), and
 [result v1 schema](schemas/result.v1.schema.json).
 
+## Catchment outlets
+
+By default, `buildScenario` selects the lowest active cell with a route to
+the grid exterior. Enclosed holes are excluded. Equal elevations favour
+the lowest row-major index (south to north, west to east within each row).
+Only one connected component drains through the outlet. The result reports
+the number of other four-connected components as `outlet.undrainedComponents`.
+
+Scenario v1 accepts either or both of these fields inside `terrain`:
+
+```json
+{
+  "outlet": { "lon": -68.1, "lat": -39.011, "snap": { "maxDistance": 500 } },
+  "outletCondition": { "kind": "normalDepth", "slope": 0.001 }
+}
+```
+
+An explicit point selects its active boundary cell. An outside point raises
+`RangeError("Outlet must lie inside the catchment")` with code
+`OUTLET_OUTSIDE_CATCHMENT`. Optional `snap.maxDistance` (finite, positive
+metres) allows an outside point to move to the nearest routable active cell
+centre within that inclusive UTM distance. Equal distances favour the lowest
+index. A failed snap reports the limit with the same code. Snapping never
+moves an active point, even if it is interior or has no isolated route.
+
+The shortest four-neighbour drain runs through inactive cells. Only the
+first drain cell may touch the active outlet, and no drain cell may touch
+any other active cell. Ties favour left, right, bottom, then top. If no
+isolated route exists for an explicit outlet, the wall stays intact and the
+build fails. An outlet already on the grid edge needs no drain cells.
+The terminal cell alone opens on that edge. Setting `boundaries` on the
+same edge raises `OUTLET_EDGE_CONFLICT`, even for a disjoint segment.
+
+- `normalDepth` (default) uses the local positive Manning n and slope S
+  at the open edge. A finite positive scenario slope in m/m overrides
+  the DEM estimate. The bed at cumulative drain distance L metres is
+  `z_outlet - S * L`. Active bed elevations stay unchanged.
+- `criticalDepth` sets a critical-depth edge and uses the DEM slope for
+  the drain.
+- `zeroGradient` restores a level drain and the legacy `outflow` condition
+  at the opening. It records slope 0 from the scenario.
+
+For the DEM estimate, walk up to `DEM_SLOPE_CELLS = 5` steps upstream,
+choosing the lowest unvisited active four-neighbour at or above the current
+bed, with the same direction tie order. Divide total rise by path length.
+With no step or an estimate below `MIN_OUTLET_SLOPE = 0.0001`, the edge
+uses critical depth and the drain uses that minimum. Both constants are
+numerical choices, **sin verificar** for real sites.
+
+Result v1 records the used cell centre, edge, drain cell count, effective
+condition, slope and `slopeSource` (`scenario`, `dem` or `fallback-critical`)
+in `outlet`. A successful snap adds `outlet.snap` with original and used
+longitude and latitude and `distance_m`. Older results may omit `outlet`.
+
 ## Verification
 
 The runner evaluates the five synthetic cases in the
